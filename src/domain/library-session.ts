@@ -33,4 +33,5 @@ export const SORT_OPTIONS: { value: LibrarySort; label: string }[] = [
 ];
 
 // lives in memory only; null = "seed from saved defaults on next Library visit"
-export const librarySession: { query: string; prefs: LibraryPrefs | null } = { query: "", prefs: null };
+export type LibrarySource = "all" | "external" | "igdb";
+export const librarySession: { query: string; prefs: LibraryPrefs | null; source: LibrarySource } = { query: "", prefs: null, source: "all" };

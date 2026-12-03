@@ -14,8 +14,8 @@ const ABOUT = {
   ],
   details: [
     { label: "Based in", value: "Bangladesh" },
-    { label: "Currently into", value: "Football & Gym" },
     { label: "Weight / Height", value: "76kg / 5'11''" },
+    { label: "Currently into", value: "Football & Gym" },
     { label: "Favorite Anime", value: "Fullmetal Alchemist Brotherhood" },
     { label: "Hobby", value: "Video Editing (AE + Blender)" },
 
@@ -212,7 +212,7 @@ export function AboutView({ data }: { data: AppData }) {
           </section>
 
           <section className="glass about-card about-quotes">
-            <p className="eyebrow">WORDS TO LIVE BY</p><h2>Philosophy</h2>
+            <p className="eyebrow">WORDS TO LIVE BY</p><h2>Quotes</h2>
             <figure key={quote}>
               <Quote size={26} className="about-quote-mark" />
               <blockquote>{ABOUT.quotes[quote].text}</blockquote>

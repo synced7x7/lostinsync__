@@ -1,5 +1,5 @@
 import React, { StrictMode, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, lazy, Suspense, memo } from "react";
-import { librarySession, libraryDefaults, prefsToSettings, SORT_OPTIONS, type LibraryPrefs } from "./domain/library-session";
+import { librarySession, libraryDefaults, prefsToSettings, SORT_OPTIONS, type LibraryPrefs, type LibrarySource } from "./domain/library-session";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -350,7 +350,8 @@ function LibraryView({
   const setQuery = (value: string) => { librarySession.query = value; setQueryState(value); };
   const [showAdd, setShowAdd] = useState(false);
   const [showFullscreenFilters, setShowFullscreenFilters] = useState(false);
-  const [source, setSource] = useState<"all" | "external" | "igdb">("all");
+  const [source, setSourceState] = useState<LibrarySource>(librarySession.source);
+  const setSource = (value: LibrarySource) => { librarySession.source = value; setSourceState(value); };
   const [prefs, setPrefs] = useState<LibraryPrefs>(() => (librarySession.prefs ??= libraryDefaults(data.settings)));
   const { filter, gameType: typeFilter, favoritesOnly, sort, direction: sortDirection, layout, fullscreen, gridSize } = prefs;
   const deferredQuery = useDeferredValue(query);
