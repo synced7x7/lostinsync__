@@ -231,6 +231,14 @@ function CollectionDetail({
     close();
   };
 
+    const removeItem = (index: number) =>
+    update({
+      ...data,
+      collections: (data.collections ?? []).map((c) =>
+        c.id === collection.id ? { ...c, items: c.items.filter((_, i) => i !== index) } : c
+      ),
+    });
+
 
   const save = () => {
     update({
@@ -272,24 +280,32 @@ function CollectionDetail({
           <>
             <p className="collection-description">{collection.description || "No description yet."}</p>
             <div className="collection-items">
-              {collection.items.length ? collection.items.map((item) => (
-                <button
-                  type="button"
-                  className="collection-detail-item"
-                  key={item.gameId ?? item.igdbId}
-                  title={item.igdbId ? "Double-click to open" : "Double-click to open in your library"}
-                  onDoubleClick={() => {
-                    if (item.igdbId) {
-                      seedGame({ id: item.igdbId, name: item.name, cover: item.cover });
-                      openDiscover(item.igdbId);
-                    } else if (item.gameId && gameMap.has(item.gameId)) {
-                      openGame(item.gameId);
-                    }
-                  }}
-                >
-                  <img src={coverOf(item, gameMap)} alt="" loading="lazy" decoding="async" draggable={false} />
-                  <span>{item.name}</span>
-                </button>
+              {collection.items.length ? collection.items.map((item, idx) => (
+                <div className="collection-item-wrap" key={item.gameId ?? item.igdbId ?? idx}>
+                  <button
+                    type="button"
+                    className="collection-detail-item"
+                    title={item.igdbId ? "Double-click to open" : "Double-click to open in your library"}
+                    onDoubleClick={() => {
+                      if (item.igdbId) {
+                        seedGame({ id: item.igdbId, name: item.name, cover: item.cover });
+                        openDiscover(item.igdbId);
+                      } else if (item.gameId && gameMap.has(item.gameId)) {
+                        openGame(item.gameId);
+                      }
+                    }}
+                  >
+                    <img src={coverOf(item, gameMap)} alt="" loading="lazy" decoding="async" draggable={false} />
+                    <span>{item.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="collection-item-remove"
+                    title="Remove from collection"
+                    aria-label={`Remove ${item.name} from collection`}
+                    onClick={() => removeItem(idx)}
+                  ><X size={14} /></button>
+                </div>
               )) : <p className="muted">This collection is empty.</p>}
             </div>
             <div className="collection-actions-row">

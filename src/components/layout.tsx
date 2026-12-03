@@ -135,7 +135,7 @@ function Sidebar({
           <div className="offline">
             <span title="Local-first workspace"></span>
           </div>
-          {isOpen && <small>v2.0.0 · Eclipse Awakening</small>}
+          {isOpen && <small>v3.0.0 · Nocturne Binding</small>}
         </div>
       </aside>
       {!isOpen && (

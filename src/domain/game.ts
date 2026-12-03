@@ -3,7 +3,7 @@ import { DEFAULT_THEME, type ThemeId } from "./theme";
 
 export const STATUSES = ["Backlog", "Wishlist", "Playing", "Completed", "Abandoned", "On hold"] as const;
 export type Status = typeof STATUSES[number];
-export type View = "dashboard" | "library" | "discover" | "details" | "journey" | "franchises" | "trophies" | "stats" | "settings";
+export type View = "dashboard" | "library" | "discover" | "details" | "journey" | "franchises" | "trophies" | "stats" | "settings" | "about";
 export type Game = {
   id: string; title: string; platform: string; genre: string; tags: string[];
   status: Status; notes: string; rating?: number; platinumed?: boolean; favorite: boolean;

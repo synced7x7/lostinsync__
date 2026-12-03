@@ -61,12 +61,14 @@ import { JourneyView } from "./features/journey";
 import { FranchiseView } from "./features/franchises";
 import { CollectionActions, ProfileSection } from "./features/overview";
 import { SettingsView } from "./features/settings";
+import { AboutView } from "./features/about";
 import { TrophiesView } from "./features/trophies";
 import { DiscoverView } from "./features/discover";
 import { DiscoverGameDetails } from "./features/discover";
 import { igdbDetailsCached, igdbExternalGamesCached, type IgdbExternalGame, type IgdbGame } from "./data/igdb";
 import { GAME_TYPES, UNSET_TYPE, matchesGameType } from "./domain/gametype";
 import { BundleContents, isBundle } from "./features/bundle";
+
 
 const repo = createAppRepository();
 
@@ -277,6 +279,7 @@ function App() {
         <Details game={selected} data={data} update={update} saveGame={saveGame} deleteGame={deleteGame} goBack={() => setView("library")} onOpenGame={(id) => navigate(`/details?igdb=${id}`)} igdb={{ clientId: data.settings.igdbClientId ?? "", clientSecret: data.settings.igdbClientSecret ?? "" }} />
       )}{" "}
       {view === "settings" && <SettingsView data={data} update={update} />}{" "}
+       {view === "about" && <AboutView data={data} />}{" "}
     </AppLayout>
   );
 }
@@ -347,6 +350,7 @@ function LibraryView({
   const setQuery = (value: string) => { librarySession.query = value; setQueryState(value); };
   const [showAdd, setShowAdd] = useState(false);
   const [showFullscreenFilters, setShowFullscreenFilters] = useState(false);
+  const [source, setSource] = useState<"all" | "external" | "igdb">("all");
   const [prefs, setPrefs] = useState<LibraryPrefs>(() => (librarySession.prefs ??= libraryDefaults(data.settings)));
   const { filter, gameType: typeFilter, favoritesOnly, sort, direction: sortDirection, layout, fullscreen, gridSize } = prefs;
   const deferredQuery = useDeferredValue(query);
@@ -361,9 +365,9 @@ function LibraryView({
   const games = useMemo(() => {
     const q = deferredQuery.toLowerCase();
     return data.games
-      .filter((g) => (filter === "All" || g.status === filter) && matchesGameType(g.gameType, typeFilter) && (!favoritesOnly || g.favorite) && g.title.toLowerCase().includes(q))
+      .filter((g) => (filter === "All" || g.status === filter) && matchesGameType(g.gameType, typeFilter) && (!favoritesOnly || g.favorite) && (source === "all" || (source === "igdb") === (g.igdbId != null)) && g.title.toLowerCase().includes(q))
       .sort((a, b) => compareGames(a, b, sort, sortDirection));
-  }, [data.games, filter, typeFilter, favoritesOnly, deferredQuery, sort, sortDirection]);
+  }, [data.games, filter, typeFilter, favoritesOnly, source, deferredQuery, sort, sortDirection]);
   const toggleSortDirection = () => updateSettings({ librarySortDirection: sortDirection === "asc" ? "desc" : "asc" });
   const sortControl = (
     <>
@@ -384,6 +388,17 @@ function LibraryView({
     </select>
   );
 
+  const sourceControl = (
+    <button
+      className="button soft"
+      style={{marginRight: 6}}
+      onClick={() => setSource(source === "all" ? "external" : source === "external" ? "igdb" : "all")}
+      title="Filter by how the game was added"
+    >
+      {source === "all" ? "All games" : source === "external" ? "Externally added" : "IGDB added"}
+    </button>
+  );
+
   const fullscreenActions = fullscreen && (
     <div className="ps4-fullscreen-actions">
       <button className="icon-btn glass" onClick={() => setShowFullscreenFilters((open) => !open)} title="Show library filters">
@@ -398,11 +413,13 @@ function LibraryView({
             <Search size={17} />
             <input placeholder="Search your collection..." value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
+          {sourceControl}
           <select value={filter} onChange={(e) => updateSettings({ libraryFilter: e.target.value as Status | "All" })}>
             <option value="All">All statuses</option>
             {STATUSES.map((s) => <option key={s}>{s}</option>)}
           </select>
           {typeControl}
+
           {sortControl}
           <button className={favoritesOnly ? "icon-btn active" : "icon-btn"} onClick={() => updateSettings({ libraryFavoritesOnly: !favoritesOnly })} title="Favorite games only" aria-label="Favorite games only">
             <Heart size={16} fill={favoritesOnly ? "currentColor" : "none"} />
@@ -424,12 +441,14 @@ function LibraryView({
           <Search size={17} />
           <input placeholder="Search your collection..." value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
+        {sourceControl}
         <div className="toolbar-actions">
           <select value={filter} onChange={(e) => updateSettings({ libraryFilter: e.target.value as Status | "All" })}>
             <option value="All">All statuses</option>
             {STATUSES.map((s) => <option key={s}>{s}</option>)}
           </select>
           {typeControl}
+
           {sortControl}
           <button className={favoritesOnly ? "icon-btn active" : "icon-btn"} onClick={() => updateSettings({ libraryFavoritesOnly: !favoritesOnly })} title="Favorite games only" aria-label="Favorite games only">
             <Heart size={16} fill={favoritesOnly ? "currentColor" : "none"} />
