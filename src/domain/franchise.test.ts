@@ -20,12 +20,12 @@ const series: SeriesData = {
 };
 
 describe("franchise completion", () => {
-  it("counts only main/standalone/remake/remaster, one slot per IGDB game", () => {
+  it("counts every IGDB game type, one slot per IGDB game", () => {
     const group = { key: "resident evil", name: "Resident Evil", games: [g({ id: "a", title: "Resident Evil 2", igdbId: 11, status: "Completed" })] };
     const row = buildFranchise(group, series.games);
-    expect(row.total).toBe(4);
+    expect(row.total).toBe(5);
     expect(row.done).toBe(1);
-    expect(row.slots.map((s) => s.title)).toEqual(["Resident Evil", "Resident Evil 2", "Resident Evil 3", "Resident Evil 2 (2019)"]);
+    expect(row.slots.map((s) => s.title)).toEqual(["Resident Evil", "Resident Evil 2", "Resident Evil 3", "Resident Evil 2 (2019)", "Resident Evil 2: Extra DLC"]);
   });
   it("matches by igdbId first and by name second, and a completed copy wins", () => {
     const games = [
