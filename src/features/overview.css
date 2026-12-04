@@ -979,7 +979,7 @@
 
 .next-game-hero--featured {
     position: relative;
-    grid-template-columns: 264px minmax(0, 1fr);
+    grid-template-columns: minmax(200px, 264px) minmax(0, 1.25fr) minmax(240px, .8fr);
     gap: 26px;
     padding: 20px;
     border-radius: 22px;
@@ -1174,6 +1174,169 @@
     line-height: 1.25;
 }
 
+.next-game-insights {
+    align-self: stretch;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+    padding: 17px;
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line-soft));
+    border-radius: 17px;
+    background:
+        radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--accent) 12%, transparent), transparent 58%),
+        color-mix(in srgb, var(--panel) 40%, transparent);
+}
+
+.next-game-insights-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--dim);
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+}
+
+.next-game-insights-head span:last-child {
+    color: color-mix(in srgb, var(--accent) 76%, var(--text));
+    white-space: nowrap;
+}
+
+.next-game-meter { display: grid; gap: 7px; }
+
+.next-game-meter-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.next-game-meter-label strong {
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.next-game-meter-track {
+    height: 5px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+.next-game-meter-track > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent), var(--cyan));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.next-game-insight-reasons {
+    display: grid;
+    gap: 7px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line-soft);
+}
+
+.next-game-insights-label {
+    color: var(--accent);
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.next-game-insight-reasons p {
+    position: relative;
+    margin: 0;
+    padding-left: 12px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.next-game-insight-reasons p::before {
+    content: "";
+    position: absolute;
+    top: .55em;
+    left: 0;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--cyan);
+}
+
+.taste-shift-feature {
+    display: grid;
+    gap: 8px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.taste-shift-feature > strong {
+    overflow: hidden;
+    color: var(--text);
+    font-size: clamp(20px, 1.8vw, 26px);
+    font-weight: 650;
+    letter-spacing: -.025em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.taste-shift-feature > span:not(.next-game-insights-label) {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.taste-shift-followed {
+    display: grid;
+    gap: 8px;
+}
+
+.taste-shift-followed .next-game-insights-label { margin-bottom: 1px; }
+
+.taste-shift-followed-game {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.3;
+}
+
+.taste-shift-followed-game > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.taste-shift-followed-cover {
+    width: 30px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line-soft));
+    border-radius: 6px;
+    color: var(--dim);
+    background-color: color-mix(in srgb, var(--accent) 8%, var(--panel));
+    background-position: center;
+    background-size: cover;
+}
+
 .taste-section .taste-alts-head {
     display: flex;
     align-items: center;
@@ -1356,6 +1519,17 @@
 
 @media (max-width: 900px) {
     .next-game-hero--featured { grid-template-columns: 1fr; gap: 18px }
+    .next-game-insights { grid-column: 1 }
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+    .next-game-hero--featured { grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); gap: 20px }
+    .next-game-insights { grid-column: 1 / -1 }
+    .next-game-insights--recommendation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center }
+    .next-game-insights--recommendation .next-game-insights-head,
+    .next-game-insights--recommendation .next-game-insight-reasons { grid-column: 1 / -1 }
+    .next-game-insights--taste { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(0, 1.2fr); align-items: center }
+    .next-game-insights--taste .next-game-insights-head { grid-column: 1 / -1 }
 }
 
 @media (max-width: 560px) {

@@ -189,6 +189,60 @@ function GameEvidence({ label, games }: { label: string; games: string[] }) {
   );
 }
 
+function RecommendationMeter({ label, value }: { label: string; value: number }) {
+  const percent = Math.round(Math.max(0, Math.min(1, value)) * 100);
+  return (
+    <div className="next-game-meter">
+      <div className="next-game-meter-label"><span>{label}</span><strong>{percent}%</strong></div>
+      <div className="next-game-meter-track"><span style={{ width: `${percent}%` }} /></div>
+    </div>
+  );
+}
+
+function RecommendationInsight({ recommendation }: { recommendation: BacklogRecommendation }) {
+  return (
+    <aside className="next-game-insights next-game-insights--recommendation" aria-label="Recommendation breakdown">
+      <div className="next-game-insights-head"><span>Match breakdown</span><span>Top pick</span></div>
+      <RecommendationMeter label="Taste similarity" value={recommendation.similarityScore} />
+      <RecommendationMeter label="IGDB quality" value={recommendation.qualityScore} />
+      <div className="next-game-insight-reasons">
+        <span className="next-game-insights-label">Why it fits</span>
+        {(recommendation.reasons.length ? recommendation.reasons : ["No specific matching signals available."])
+          .map((reason, index) => <p key={`${reason}-${index}`}>{reason}</p>)}
+      </div>
+    </aside>
+  );
+}
+
+function TasteShiftInsight({ shift }: { shift: TasteShift }) {
+  const feature = shift.features[0];
+  if (!feature) return null;
+  const followedCount = Math.round(feature.after * shift.afterTotal);
+  const percent = Math.round(feature.after * 100);
+  return (
+    <aside className="next-game-insights next-game-insights--taste" aria-label="How this game changed your taste">
+      <div className="next-game-insights-head"><span>The ripple effect</span><span>{String(followedCount).padStart(2, "0")} / {String(shift.afterTotal).padStart(2, "0")}</span></div>
+      <div className="taste-shift-feature">
+        <span className="next-game-insights-label">New {feature.kind}</span>
+        <strong>{feature.name}</strong>
+        <span>showed up in {followedCount} of your next {shift.afterTotal} games</span>
+        <div className="next-game-meter-track"><span style={{ width: `${percent}%` }} /></div>
+      </div>
+      <div className="taste-shift-followed">
+        <span className="next-game-insights-label">The next chapter</span>
+        {shift.followed.slice(0, 4).map((game) => (
+          <div className="taste-shift-followed-game" key={game.id}>
+            <span className="taste-shift-followed-cover" style={game.cover ? { backgroundImage: `url(${game.cover})` } : undefined}>
+              {!game.cover && <Gamepad2 size={12} />}
+            </span>
+            <span>{game.title}</span>
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
 function TasteShowcase({ shifts, label, openGame }: { shifts: TasteShift[]; label: string; openGame: (id: string) => void }) {
   if (!shifts.length) return null;
   const [top, ...rest] = shifts;
@@ -210,11 +264,11 @@ function TasteShowcase({ shifts, label, openGame }: { shifts: TasteShift[]; labe
             <p className="next-game-reason">Opened the door to {joinList(t.names)}.</p>
             <p className="next-game-reason">{t.reason}</p>
             {t.stuck && <p className="next-game-because">{t.stuck}</p>}
-            <GameEvidence label="Then you played" games={t.then} />
             <div className="next-game-meta">
               {t.names.map((n) => <span key={n} className="pill">{n}</span>)}
             </div>
           </div>
+          <TasteShiftInsight shift={top} />
         </button>
         {rest.length > 0 && (
           <>
@@ -515,12 +569,12 @@ export function Dashboard({
                     <span className="next-game-kicker">Best match</span>
                     <h3>{bestGame.title}</h3>
                     <div className="next-game-score"><strong>{Math.round(best.score * 100)}%</strong><span>Taste match</span></div>
-                    <p className="next-game-reason">{best.reasons[0] ?? "A strong match from your backlog."}</p>
                     <GameEvidence label="Because you enjoyed" games={because} />
                     <div className="next-game-meta">
                       {(bestGame.genres?.length ? bestGame.genres : bestGame.genre ? [bestGame.genre] : []).slice(0, 3).map((g) => <span key={g} className="pill">{g}</span>)}
                     </div>
                   </div>
+                  <RecommendationInsight recommendation={best} />
                 </button>
                 {alts.length > 0 && (
                   <div className="next-game-alts">
