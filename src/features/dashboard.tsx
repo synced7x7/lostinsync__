@@ -172,18 +172,24 @@ const shiftInfo = (s: TasteShift) => {
         ? `In the two years before it, ${joinList(names)} had barely shown up across ${s.beforeTotal} games. ${g.title} is where it clicked, and ${k} of your next ${s.afterTotal} games carried ${top.name} too.`
         : `None of your ${s.beforeTotal} earlier games had ${joinList(names)}. ${g.title} was your first, and ${k} of your next ${s.afterTotal} games had ${top.name} too.`,
     stuck: extras.length ? `It clearly stuck with you: ${joinList(extras)}.` : "",
-    then: s.followed.map((x) => x.title),
     when: new Date(playedAt(g)).toLocaleDateString(undefined, { month: "short", year: "numeric" }),
   };
 };
 
-function GameEvidence({ label, games }: { label: string; games: string[] }) {
+function RecommendationEvidence({ games }: { games: Game[] }) {
   if (!games.length) return null;
   return (
-    <div className="next-game-because next-game-evidence">
-      <span className="next-game-evidence-label">{label}</span>
-      <div className="next-game-evidence-games">
-        {games.map((game, index) => <strong className="next-game-evidence-game" key={`${game}-${index}`}>{game}</strong>)}
+    <div className="next-game-insight-evidence">
+      <span className="next-game-insights-label">Because you enjoyed</span>
+      <div className="next-game-insight-games">
+        {games.slice(0, 4).map((game) => (
+          <div className="next-game-insight-game" key={game.id}>
+            <span className="next-game-insight-cover" role="img" aria-label={`${game.title} cover`} style={game.cover ? { backgroundImage: `url(${game.cover})` } : undefined}>
+              {!game.cover && <Gamepad2 size={14} />}
+            </span>
+            <span className="next-game-insight-game-title">{game.title}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -199,17 +205,23 @@ function RecommendationMeter({ label, value }: { label: string; value: number })
   );
 }
 
-function RecommendationInsight({ recommendation }: { recommendation: BacklogRecommendation }) {
+function RecommendationReasons({ reasons }: { reasons: string[] }) {
+  return (
+    <div className="next-game-insight-reasons">
+      <span className="next-game-insights-label">Why it fits</span>
+      {(reasons.length ? reasons : ["No specific matching signals available."])
+        .map((reason, index) => <p key={`${reason}-${index}`}>{reason}</p>)}
+    </div>
+  );
+}
+
+function RecommendationInsight({ recommendation, similarGames }: { recommendation: BacklogRecommendation; similarGames: Game[] }) {
   return (
     <aside className="next-game-insights next-game-insights--recommendation" aria-label="Recommendation breakdown">
       <div className="next-game-insights-head"><span>Match breakdown</span><span>Top pick</span></div>
       <RecommendationMeter label="Taste similarity" value={recommendation.similarityScore} />
       <RecommendationMeter label="IGDB quality" value={recommendation.qualityScore} />
-      <div className="next-game-insight-reasons">
-        <span className="next-game-insights-label">Why it fits</span>
-        {(recommendation.reasons.length ? recommendation.reasons : ["No specific matching signals available."])
-          .map((reason, index) => <p key={`${reason}-${index}`}>{reason}</p>)}
-      </div>
+      <RecommendationEvidence games={similarGames} />
     </aside>
   );
 }
@@ -229,7 +241,7 @@ function TasteShiftInsight({ shift }: { shift: TasteShift }) {
         <div className="next-game-meter-track"><span style={{ width: `${percent}%` }} /></div>
       </div>
       <div className="taste-shift-followed">
-        <span className="next-game-insights-label">The next chapter</span>
+        <span className="next-game-insights-label">A few that followed</span>
         {shift.followed.slice(0, 4).map((game) => (
           <div className="taste-shift-followed-game" key={game.id}>
             <span className="taste-shift-followed-cover" style={game.cover ? { backgroundImage: `url(${game.cover})` } : undefined}>
@@ -558,7 +570,7 @@ export function Dashboard({
             const [best, ...alts] = recs;
             const bestGame = byId.get(best.gameId);
             if (!bestGame) return <p className="muted">No backlog recommendation right now.</p>;
-            const because = best.similarPlayedGames.map((id) => byId.get(id)?.title).filter(Boolean) as string[];
+            const becauseGames = best.similarPlayedGames.map((id) => byId.get(id)).filter((game): game is Game => Boolean(game));
             return (
               <div className="next-game">
                 <button className="next-game-hero next-game-hero--featured glass" onClick={() => openGame(bestGame.id)}>
@@ -569,12 +581,12 @@ export function Dashboard({
                     <span className="next-game-kicker">Best match</span>
                     <h3>{bestGame.title}</h3>
                     <div className="next-game-score"><strong>{Math.round(best.score * 100)}%</strong><span>Taste match</span></div>
-                    <GameEvidence label="Because you enjoyed" games={because} />
+                    <RecommendationReasons reasons={best.reasons} />
                     <div className="next-game-meta">
                       {(bestGame.genres?.length ? bestGame.genres : bestGame.genre ? [bestGame.genre] : []).slice(0, 3).map((g) => <span key={g} className="pill">{g}</span>)}
                     </div>
                   </div>
-                  <RecommendationInsight recommendation={best} />
+                  <RecommendationInsight recommendation={best} similarGames={becauseGames} />
                 </button>
                 {alts.length > 0 && (
                   <div className="next-game-alts">

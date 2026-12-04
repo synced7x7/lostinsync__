@@ -2282,7 +2282,7 @@ async fn get_backlog_recommendations(
             if overlap_score > 0.0 { contrib.push((overlap_score, pid)); }
         }
         contrib.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-        let similar_played_games: Vec<String> = contrib.into_iter().take(3).map(|(_, id)| id).collect();
+        let similar_played_games: Vec<String> = contrib.into_iter().take(4).map(|(_, id)| id).collect();
 
         candidates.push((final_score, similarity, quality, reasons, similar_played_games, gid, g.clone()));
     }
