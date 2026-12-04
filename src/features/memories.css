@@ -162,7 +162,9 @@
 .memory-card__meta svg { color: var(--memory-rose) }
 .memory-card__footer { min-height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; color: var(--muted); font-size: 10px }
 .memory-card__platform { display: flex; align-items: center; gap: 7px }
-.memory-card__source { padding: 3px 7px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 999px; color: var(--accent); font-size: 9px }
+.memory-card__source { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 999px; color: var(--accent); font-size: 9px; line-height: 1 }
+.memory-card__source svg { display: block; flex: none }
+.memory-card__source strong { line-height: 1 }
 .memory-card__rating { display: inline-flex; align-items: center; gap: 4px; color: var(--memory-gold) }
 .memory-card__open { display: inline-flex; align-items: center; gap: 3px; color: var(--memory-rose) }
 

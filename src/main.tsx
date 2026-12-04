@@ -2,7 +2,7 @@ import React, { StrictMode, useCallback, useDeferredValue, useEffect, useLayoutE
 import { librarySession, libraryDefaults, prefsToSettings, SORT_OPTIONS, type LibraryPrefs, type LibrarySource } from "./domain/library-session";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
-import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import {
   BookOpen,
   ChevronLeft,
@@ -91,7 +91,10 @@ function App() {
   const [data, setData] = useState<AppData>(defaultData);
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const view = (location.pathname.slice(1) || "dashboard") as View;
+  const scrollPositions = useRef(new Map<string, number>());
+  const saveCurrentScroll = () => scrollPositions.current.set(location.key, window.scrollY);
   const setView = (next: View) =>
     navigate(next === "dashboard" ? "/" : `/${next}`);
   const routeGameId = new URLSearchParams(location.search).get("game") ?? undefined;
@@ -102,6 +105,22 @@ function App() {
   const [discoverGame, setDiscoverGame] = useState<IgdbGame>();
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useLayoutEffect(() => {
+    if (navigationType !== "POP") return;
+    const y = scrollPositions.current.get(location.key);
+    if (y === undefined) return;
+    let tries = 0;
+    let frame = 0;
+    const restore = () => {
+      window.scrollTo({ top: y, left: 0, behavior: "auto" });
+      if (Math.abs(window.scrollY - y) > 2 && tries++ < 20) {
+        frame = requestAnimationFrame(restore);
+      }
+    };
+    frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
+  }, [location.key, navigationType]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -225,6 +244,7 @@ function App() {
   };
   const selected = data.games.find((game) => game.id === selectedId);
   const openGame = (id: string) => {
+    saveCurrentScroll();
     setSelectedId(id);
     navigate(`/details?game=${encodeURIComponent(id)}`);
   };
@@ -251,7 +271,7 @@ function App() {
       {view === "library" && (
         <LibraryView data={data} addGame={addGame} openGame={openGame} saveGame={saveGame} focusedGameId={libraryFocusId} onFocusedGameChange={setLibraryFocusId} />
       )}{" "}
-      {view === "discover" && <DiscoverView data={data} />}{" "}
+      {view === "discover" && <DiscoverView data={data} saveScroll={saveCurrentScroll} />}{" "}
       {view === "journey" && (
         <JourneyView
           games={data.games}

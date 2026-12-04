@@ -86,7 +86,7 @@ const stubGame = (id: number): IgdbGame => {
 
 /* ============================ discover home ============================ */
 const discoverSession: { search: string; results: IgdbHit[] } = { search: "", results: [] };
-export function DiscoverView({ data }: { data: AppData }) {
+export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: () => void }) {
   const credentials: IgdbCreds = { clientId: data.settings.igdbClientId ?? "", clientSecret: data.settings.igdbClientSecret ?? "" };
   const location = useLocation();
   const navigate = useNavigate();
@@ -133,7 +133,10 @@ export function DiscoverView({ data }: { data: AppData }) {
     catch (reason) { setError(reason instanceof Error ? reason.message : "Search failed."); }
     finally { setSearching(false); }
   };
-  const openGame = (id: number) => navigate(`/details?igdb=${id}`);
+  const openGame = (id: number) => {
+    saveScroll();
+    navigate(`/details?igdb=${id}`);
+  };
 
   if (!credentials.clientId || !credentials.clientSecret) {
     return (

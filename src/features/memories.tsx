@@ -12,6 +12,8 @@ import {
   Plus,
   Sparkles,
   Star,
+  CheckSquare,
+  Link2,
 } from "lucide-react";
 import type { Game } from "../domain/game";
 import { formatPlaytime } from "../domain/game";
@@ -68,7 +70,16 @@ function MemoryCard({
             {playtime && <span><Clock3 size={14} /> {playtime}</span>}
           </div>
           <div className="memory-card__footer">
-            <span className="memory-card__platform">{game.platform || "Game"}{game.backloggdId && <span className="memory-card__source">Backloggd</span>}</span>
+            <span className="memory-card__platform">
+              {game.platform || "Game"}
+              {game.backloggdId && (
+                <span className="memory-card__source">
+                  <Link2 size={12} />
+                  <span>IGDB ID:</span>
+                  <strong>{game.igdbId}</strong>
+                </span>
+              )}
+            </span>
             {game.rating ? <span className="memory-card__rating"><Star size={13} fill="currentColor" /> {game.rating}/10</span> : <span className="memory-card__open">Revisit <ChevronRight size={14} /></span>}
           </div>
         </div>

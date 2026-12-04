@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight, Dices, Gamepad2, Heart, Plus, Search, Star, X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -8,6 +8,7 @@ import { CollectionShowcase } from "./overview";
 import { RandomPicker } from "./random-picker";
 
 let recsSession: BacklogRecommendation[] | null = null;
+let dashboardIntroPlayed = false;
 const DAY = 86_400_000;
 
 const lastTouched = (g: Game) =>
@@ -341,6 +342,8 @@ export function Dashboard({
   openDiscoverGame: (id: number) => void;
   profile: ReactNode;
 }) {
+  const [introAlreadyPlayed] = useState(dashboardIntroPlayed);
+  useLayoutEffect(() => { dashboardIntroPlayed = true; }, []);
   const [slot, setSlot] = useState<number | null>(null);
   const [picker, setPicker] = useState<Game[] | null>(null);
   const byId = useMemo(() => new Map(data.games.map((g) => [g.id, g])), [data.games]);
@@ -414,7 +417,7 @@ export function Dashboard({
 
 
   return (
-    <>
+    <div className={introAlreadyPlayed ? "dashboard-intro dashboard-intro--visited" : "dashboard-intro"}>
       {profile}
       <section className="fav-section">
         <div className="fav-scroll">
@@ -652,6 +655,6 @@ export function Dashboard({
           onStart={(g) => update({ ...data, games: data.games.map((x) => (x.id === g.id ? { ...x, status: "Playing", startedAt: x.startedAt ?? new Date().toISOString().slice(0, 10) } : x)) })}
         />
       )}
-    </>
+    </div>
   );
 }
