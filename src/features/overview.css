@@ -906,17 +906,28 @@
 .overview-section-heading {
     min-height: 42px;
     align-items: center;
-    margin: 0 0 16px;
+    margin: 0 0 4px;
+    margin-top: 1rem;
 }
 
 .overview-section-heading .eyebrow { margin: 0; }
 .overview-section-heading .section-actions { align-items: center; }
 
+.taste-heading-label {
+    display: inline-flex;
+    width: fit-content;
+    max-width: 100%;
+    padding: 8px 11px;
+    border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line-soft));
+    border-radius: 10px;
+    background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 8%, transparent), color-mix(in srgb, var(--panel) 24%, transparent));
+}
+
 .taste-section {
     animation: banner-in .9s cubic-bezier(.16, 1, .3, 1) .15s backwards;
 }
 
-.taste-section .section-title { margin-bottom: 16px }
+.taste-section .section-title { margin-bottom: 16px; }
 
 .taste-section .overview-section-heading {
     min-height: 54px;

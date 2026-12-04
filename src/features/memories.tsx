@@ -82,9 +82,7 @@ export function MemoriesView({ games, openGame }: { games: Game[]; openGame: (id
   const memories = useMemo(() => getMemories(games, selectedDate), [games, selectedDate]);
   const years = useMemo(() => new Set(memories.map((memory) => memory.year)).size, [memories]);
   const today = new Date();
-  const isToday = today.getFullYear() === selectedDate.getFullYear()
-    && today.getMonth() === selectedDate.getMonth()
-    && today.getDate() === selectedDate.getDate();
+  const isToday = today.getMonth() === selectedDate.getMonth() && today.getDate() === selectedDate.getDate();
   const featuredImage = memories[0]?.game.backgroundCover || memories[0]?.game.cover;
 
   const shiftDay = (amount: number) => {

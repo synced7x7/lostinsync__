@@ -493,7 +493,7 @@ export function Dashboard({
       {hasTauriDesktop && (
         <section className="section next-game-section">
           <div className="section-title overview-section-heading">
-            <div><p className="eyebrow">FIND MY NEXT GAME</p></div>
+            <div className="taste-heading-label"><p className="eyebrow">FIND MY NEXT GAME</p></div>
           </div>
           {recsLoading && !recs.length ? (
             <p className="muted">Analyzing your play history…</p>
@@ -553,7 +553,7 @@ export function Dashboard({
 
       <section className="section taste-section">
         <div className="section-title overview-section-heading">
-          <div><p className="eyebrow">GAMES THAT CHANGED YOUR TASTE</p></div>
+          <div className="taste-heading-label"><p className="eyebrow">GAMES THAT CHANGED YOUR TASTE</p></div>
           {shiftTotal > 0 && (
             <span className="taste-count"><strong>{String(shiftTotal).padStart(2, "0")}</strong> shifts</span>
           )}
@@ -569,12 +569,7 @@ export function Dashboard({
             taste for you will show up here.
           </p>
         )}
-        {shiftTotal > 0 && (
-          <p className="muted taste-note">
-            All-time shifts are the first game to bring a genre, theme or perspective into your whole history. Recent shifts compare
-            a game only with the last two years, then keep the ones whose new interest showed up in at least 30% of the next 10 games.
-          </p>
-        )}
+        
       </section>
 
       <section className="section">
