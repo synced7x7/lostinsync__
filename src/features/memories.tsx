@@ -54,13 +54,13 @@ function MemoryCard({
           {game.cover
             ? <img src={game.cover} alt="" loading="lazy" />
             : <div className="memory-card__placeholder"><Gamepad2 size={42} /></div>}
-          <div className="memory-card__art-shade" />
-          <span className="memory-card__age">{age} {age === 1 ? "year" : "years"} ago</span>
           {game.favorite && <span className="memory-card__favorite" title="Favorite"><Heart size={14} fill="currentColor" /></span>}
-          <span className="memory-card__art-mark"><Icon size={15} /> {copy.label}</span>
         </div>
         <div className="memory-card__body">
-          <p className="memory-card__eyebrow"><Icon size={14} /> {copy.label}</p>
+          <p className="memory-card__eyebrow">
+            <span className="memory-card__event"><Icon size={14} /> {copy.label}</span>
+            <span className="memory-card__age">{age} {age === 1 ? "year" : "years"} ago</span>
+          </p>
           <h2>{game.title}</h2>
           {note
             ? <p className="memory-card__note">“{note}”</p>
