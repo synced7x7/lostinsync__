@@ -294,7 +294,7 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, mode
           ref={input} value={value} tabIndex={open ? 0 : -1}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && onSubmit()}
-          placeholder='Search games · "/ Hades" · "& 12345" · "@ cozy exploration"'
+          placeholder='/ <title> exact match, & <id> IGDB ID, @ <desc> semantic'
         />
         {busy
           ? <span className="dsearch-spin" />
@@ -311,7 +311,6 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, mode
             }
           }}
         >
-          {value.startsWith("@ ") && <p className="dsearch-hint">Semantic matches are embedded on this device. The model downloads on first use.</p>}
           {results.length > IGDB_SEARCH_PAGE_SIZE && (
             <p className="dsearch-hint">Showing {Math.min(visibleCount, results.length, IGDB_SEARCH_MAX_RESULTS)} of {Math.min(results.length, IGDB_SEARCH_MAX_RESULTS)} · Scroll for more</p>
           )}

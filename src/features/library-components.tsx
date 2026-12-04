@@ -222,7 +222,7 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
                 value={title}
                 onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
                 onChange={(e) => { setTitle(e.target.value); setPicked(undefined); setOpen(true); }}
-                placeholder={canSearch ? "Search IGDB · / exact title · & ID · @ meaning…" : "What are you playing?"}
+                placeholder={canSearch ? "'Normal search' · '/ exact title' · '& ID' · '@ desc'" : "What are you playing?"}
               />
               {!searching && <span className="igdb-hint">Use "/ &lt;title&gt;" for exact search or "@ &lt;description&gt;" for semantic search. The local model downloads on first use.</span>}
               {modelProgress ? (
