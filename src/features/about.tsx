@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Backpack, Dices, Drama, Gamepad2, Heart, Link2, Quote, Rainbow, Shuffle, Sparkles, Star, Trophy, type LucideIcon } from "lucide-react";
+import { Backpack, Dices, Drama, Gamepad2, Heart, Link2, Quote, Rainbow, Shuffle, Sparkles, Star, Trophy, AppWindow, Cpu, HardDrive, MemoryStick, Monitor, Zap, type LucideIcon } from "lucide-react";
 import type { AppData } from "../domain/game";
 import { Header } from "../components/shared";
 import "./about.css";
@@ -7,7 +7,7 @@ import "./about.css";
 const ABOUT = {
   name: "Tasnif Emran Ekanto",
   tagline: "lostinsync__",
-  bio: "This ain't the first time I've been hostage to these tears. I can't believe I'm finally moving through my fears. At least I know how hard we tried, both you and me. Didn't we?",
+  bio: "She became the little girl you wanted, and you became the mother she needed. Forgetting who you are, to become what someone needs you to be... Maybe that's what it means to be alive.",
   version: "v3.0.0 · Nocturne Binding",
   links: [
     { label: "LinkTree", href: "https://lostinsync.carrd.co/", icon: Link2 },
@@ -50,7 +50,15 @@ const ABOUT = {
     { text: "I am Malenia. Blade of Miquella. And I have never known defeat.", author: "Malenia · Elden Ring" },
     { text: "I dreamt for so long. My flesh was dull gold... and my blood, rotted.", author: "Malenia · Elden Ring" },
     { text: "The scarlet bloom flowers once more. You will witness true horror. Now, rot!", author: "Malenia · Elden Ring" },
-    { text: "Forgetting who you are, to become what someone needs you to be... Maybe that's what it means to be alive.", author: "Luther · Detroit: Become Human" },
+    { text: "She became the little girl you wanted, and you became the mother she needed. Forgetting who you are, to become what someone needs you to be... Maybe that's what it means to be alive.", author: "Markus · Detroit: Become Human" },
+  ],
+  specs: [
+    { icon: Cpu, label: "Processor", value: "AMD Ryzen 5 3550H" },
+    { icon: Zap, label: "Graphics", value: "NVIDIA GeForce GTX 1650" },
+    { icon: MemoryStick, label: "Memory", value: "16GB" },
+    { icon: HardDrive, label: "Storage", value: "Corsair MP600 PRO NH 1TB" },
+    { icon: Monitor, label: "Display", value: "1080P" },
+    { icon: AppWindow, label: "OS", value: "Windows 10" },
   ],
   releases: [
     {
@@ -221,6 +229,30 @@ export function AboutView({ data }: { data: AppData }) {
             <button type="button" className="button soft" onClick={() => setQuote((q) => randomQuote(q))}>
               <Shuffle size={15} /> Another quote
             </button>
+          </section>
+
+          <section className="glass about-card about-specs">
+            <div className="about-specs-head">
+              <div className="spec-core" aria-hidden="true">
+                <span className="spec-ring r1" /><span className="spec-ring r2" /><span className="spec-scan" />
+                <Cpu size={46} strokeWidth={1.5} />
+              </div>
+              <div>
+                <p className="eyebrow">TESTED ON</p><h2>My PC specs</h2>
+                <p className="muted">
+                  The machine lostinsync__ <em>v3.0.0 Nocturne Binding</em> was built and tested on.
+                </p>
+              </div>
+            </div>
+            <div className="about-specs-grid">
+              {ABOUT.specs.map(({ icon: Icon, label, value }) => (
+                <div key={label} className="about-spec">
+                  <Icon size={40} strokeWidth={1.5} />
+                  <small>{label}</small>
+                  <strong>{value}</strong>
+                </div>
+              ))}
+            </div>
           </section>
 
           <section className="glass about-card about-releases">

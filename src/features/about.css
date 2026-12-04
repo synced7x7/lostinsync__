@@ -40,6 +40,34 @@
 @keyframes about-fade { from { opacity: 0; transform: translateY(6px) } }
 .about-stat strong { font-size: 18px }
 .about-stat small { color: var(--muted) }
+
+.about-specs { grid-column: 1 / -1; display: grid; grid-template-columns: 380px 1fr; gap: 28px; align-items: center; padding: 26px 30px; min-height: 240px }
+.about-specs-head { display: flex; align-items: center; gap: 22px }
+.about-specs-head h2 { margin: 2px 0 8px }
+.about-specs-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px }
+.about-spec { display: grid; justify-items: center; gap: 6px; padding: 20px 10px; text-align: center; background: var(--panel-strong); border: 1px solid var(--line); border-radius: 18px; transition: transform .2s, border-color .2s }
+.about-spec:hover { transform: translateY(-4px); border-color: var(--accent) }
+.about-spec svg { margin-bottom: 4px; color: var(--accent-strong) }
+.about-spec small { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase }
+.about-spec strong { font-size: 14px; overflow-wrap: anywhere }
+
+.spec-core { position: relative; flex: none; display: grid; place-items: center; width: 120px; height: 120px; color: var(--accent-strong) }
+.spec-core::before { content: ""; position: absolute; inset: 10px; background: radial-gradient(circle, var(--accent) 0%, transparent 70%); border-radius: 50%; opacity: .28; animation: spec-glow 2.6s ease-in-out infinite }
+.spec-core svg { position: relative; z-index: 1; filter: drop-shadow(0 0 10px var(--accent)); animation: spec-pulse 2.6s ease-in-out infinite }
+.spec-ring { position: absolute; border-radius: 50% }
+.spec-ring.r1 { inset: 0; border: 1.5px dashed var(--accent); opacity: .6; animation: spec-spin 16s linear infinite }
+.spec-ring.r2 { inset: 14px; border: 2px solid transparent; border-top-color: var(--cyan); border-bottom-color: var(--accent-strong); animation: spec-spin 3.2s linear infinite reverse }
+.spec-scan { position: absolute; left: 20px; right: 20px; height: 2px; background: linear-gradient(90deg, transparent, var(--accent-strong), transparent); box-shadow: 0 0 8px var(--accent-strong); animation: spec-scan 2.8s ease-in-out infinite }
+
+@keyframes spec-spin { to { transform: rotate(360deg) } }
+@keyframes spec-pulse { 50% { transform: scale(1.08) } }
+@keyframes spec-glow { 50% { opacity: .5; transform: scale(1.1) } }
+@keyframes spec-scan { 0%, 100% { top: 24px; opacity: 0 } 15%, 85% { opacity: 1 } 50% { top: 94px } }
+
+@media (max-width: 1100px) { .about-specs { grid-template-columns: 1fr } }
+@media (max-width: 760px) { .about-specs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
+@media (prefers-reduced-motion: reduce) { .spec-core::before, .spec-core svg, .spec-ring, .spec-scan { animation: none } }
+
 .about-releases { grid-column: 1 / -1 }
 .about-releases ol { margin: 0; padding: 0 0 0 18px; list-style: none; border-left: 2px solid var(--line) }
 .about-releases ol > li { position: relative; padding-bottom: 16px }

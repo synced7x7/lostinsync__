@@ -7,6 +7,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Dices,
   Filter,
   Gamepad2,
   Grid2X2,
@@ -55,6 +56,7 @@ import { StoreIcon } from "./components/store-icons";
 import { storeLabel, storeLinksFromExternal } from "./domain/store-links";
 import { AppLayout } from "./components/layout";
 import { Dashboard } from "./features/dashboard";
+import { RandomPicker } from "./features/random-picker";
 import { AddGame } from "./features/library-components";
 import { MediaSection } from "./features/media";
 import { SeriesButton } from "./features/series";
@@ -239,9 +241,14 @@ function App() {
       onNavigate={setView}
       error={error}
     >
-      {view === "dashboard" && <Dashboard data={data} update={update} openLibrary={() => setView("library")} openGame={openGame} openDiscoverGame={(id) => navigate(`/details?igdb=${id}`)} profile={<ProfileSection data={data} update={update} />} />}{" "}
+      {view === "dashboard" && <Dashboard data={data} update={update} openLibrary={(status) => {
+        librarySession.prefs = { ...(librarySession.prefs ?? libraryDefaults(data.settings)), filter: status, gameType: "All", favoritesOnly: false };
+        librarySession.query = "";
+        librarySession.source = "all";
+        setView("library");
+      }} openGame={openGame} openDiscoverGame={(id) => navigate(`/details?igdb=${id}`)} profile={<ProfileSection data={data} update={update} />} />}{" "}
       {view === "library" && (
-        <LibraryView data={data} addGame={addGame} openGame={openGame} focusedGameId={libraryFocusId} onFocusedGameChange={setLibraryFocusId} />
+        <LibraryView data={data} addGame={addGame} openGame={openGame} saveGame={saveGame} focusedGameId={libraryFocusId} onFocusedGameChange={setLibraryFocusId} />
       )}{" "}
       {view === "discover" && <DiscoverView data={data} />}{" "}
       {view === "journey" && (
@@ -339,17 +346,19 @@ const formatSpan = (from: string, to: string) => {
 };
 
 function LibraryView({
-  data, addGame, openGame, focusedGameId, onFocusedGameChange,
+  data, addGame, openGame, saveGame, focusedGameId, onFocusedGameChange,
 }: {
   data: AppData;
   addGame: (game: Game) => void;
   openGame: (id: string) => void;
+  saveGame: (game: Game) => void;
   focusedGameId?: string;
   onFocusedGameChange: (id: string) => void;
 }) {
   const [query, setQueryState] = useState(librarySession.query);
   const setQuery = (value: string) => { librarySession.query = value; setQueryState(value); };
   const [showAdd, setShowAdd] = useState(false);
+  const [picker, setPicker] = useState<Game[] | null>(null);
   const [showFullscreenFilters, setShowFullscreenFilters] = useState(false);
   const [source, setSourceState] = useState<LibrarySource>(librarySession.source);
   const setSource = (value: LibrarySource) => { librarySession.source = value; setSourceState(value); };
@@ -406,6 +415,9 @@ function LibraryView({
       <button className="icon-btn glass" onClick={() => setShowFullscreenFilters((open) => !open)} title="Show library filters">
         <SlidersHorizontal size={17} />
       </button>
+      <button className="icon-btn glass" onClick={() => setPicker(games)} title="Pick a random game from this list" aria-label="Random game">
+        <Dices size={17} />
+      </button>
       <button className="icon-btn glass" onClick={() => updateSettings({ libraryFullscreen: false })} title="Exit fullscreen shelf view">
         <Minimize2 size={17} />
       </button>
@@ -455,6 +467,9 @@ function LibraryView({
           <button className={favoritesOnly ? "icon-btn active" : "icon-btn"} onClick={() => updateSettings({ libraryFavoritesOnly: !favoritesOnly })} title="Favorite games only" aria-label="Favorite games only">
             <Heart size={16} fill={favoritesOnly ? "currentColor" : "none"} />
           </button>
+          <button className="icon-btn" onClick={() => setPicker(games)} title="Pick a random game from this list" aria-label="Random game">
+            <Dices size={17} />
+          </button>
           <button className={fullscreen ? "icon-btn active" : "icon-btn"} onClick={() => { updateSettings({ libraryLayout: "ps4", libraryFullscreen: true }); setShowFullscreenFilters(false); }} title="Fullscreen shelf view">
             <Maximize2 size={17} />
           </button>
@@ -476,6 +491,14 @@ function LibraryView({
           : <GridLibraryView games={games} openGame={openGame} gridSize={gridSize} setGridSize={(size) => updateSettings({ gridSize: size })} />
       }
       {showAdd && <AddGame igdb={{ clientId: data.settings.igdbClientId ?? "", clientSecret: data.settings.igdbClientSecret ?? "" }} onClose={() => setShowAdd(false)} onAdd={(game) => { addGame(game); setShowAdd(false); }} />}
+      {picker && (
+        <RandomPicker
+          pool={picker}
+          onClose={() => setPicker(null)}
+          onOpen={openGame}
+          onStart={(g) => saveGame({ ...g, status: "Playing", startedAt: g.startedAt ?? new Date().toISOString().slice(0, 10) })}
+        />
+      )}
     </>
   );
 }

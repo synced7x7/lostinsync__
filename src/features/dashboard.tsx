@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Gamepad2, Heart, Plus, Search, Star, X } from "lucide-react";
+import { ChevronRight, Dices, Gamepad2, Heart, Plus, Search, Star, X } from "lucide-react";
 import type { ReactNode } from "react";
-import type { AppData, Game } from "../domain/game";
+import type { AppData, Game, Status } from "../domain/game";
 import { getBacklogRecommendations, hasTauri as hasTauriDesktop, type BacklogRecommendation } from "../data/recommendations";
 import { CollectionShowcase } from "./overview";
+import { RandomPicker } from "./random-picker";
 
 let recsSession: BacklogRecommendation[] | null = null;
 const DAY = 86_400_000;
@@ -115,12 +116,13 @@ export function Dashboard({
 }: {
   data: AppData;
   update: (d: AppData) => void;
-  openLibrary: () => void;
+  openLibrary: (status: Status) => void;
   openGame: (id: string) => void;
   openDiscoverGame: (id: number) => void;
   profile: ReactNode;
 }) {
   const [slot, setSlot] = useState<number | null>(null);
+  const [picker, setPicker] = useState<Game[] | null>(null);
   const byId = useMemo(() => new Map(data.games.map((g) => [g.id, g])), [data.games]);
   const picks = Array.from({ length: 5 }, (_, i) => byId.get(data.profile.topFive?.[i] ?? ""));
   const savePicks = (next: (string | undefined)[]) =>
@@ -164,7 +166,6 @@ export function Dashboard({
   const playedThisYear = data.games.filter((g) => [g.startedAt, g.finishedAt].some((d) => d?.startsWith(year))).length;
   const completed = data.games.filter((g) => g.status === "Completed").length;
   const wishlist = data.games.filter((g) => g.status === "Wishlist").length;
-  const [showWishlistAll, setShowWishlistAll] = useState(false);
   const [stripRef, stripOn] = useReveal<HTMLElement>();
   const [recs, setRecs] = useState<BacklogRecommendation[]>(recsSession ?? []);
   const [recsLoading, setRecsLoading] = useState(hasTauriDesktop && !recsSession);
@@ -321,7 +322,10 @@ export function Dashboard({
       <section className="section">
         <div className="section-title">
           <div><p className="eyebrow" style={{ marginTop: "15px" }}>Wishlist</p></div>
-          <button className="text-button" onClick={() => setShowWishlistAll(true)}>View all <ChevronRight size={14} /></button>
+          <div className="section-actions">
+            <button className="text-button" onClick={() => setPicker(wishlistgames)}><Dices size={14} /> Random</button>
+            <button className="text-button" onClick={() => openLibrary("Wishlist")}>View all <ChevronRight size={14} /></button>
+          </div>
         </div>
         {wishlistgames.length ? (
           <div className="recent-row">
@@ -341,7 +345,10 @@ export function Dashboard({
       <section className="section">
         <div className="section-title">
           <div><p className="eyebrow" style={{ marginTop: "15px" }}>BACKLOG</p></div>
-          <button className="text-button" onClick={openLibrary}>View all <ChevronRight size={14} /></button>
+          <div className="section-actions">
+            <button className="text-button" onClick={() => setPicker(data.games.filter((g) => g.status === "Backlog"))}><Dices size={14} /> Random</button>
+            <button className="text-button" onClick={() => openLibrary("Backlog")}>View all <ChevronRight size={14} /></button>
+          </div>
         </div>
         {gameRow(backlogGames, "Your backlog is empty.", (g) => g.genre || g.platform)}
       </section>
@@ -349,7 +356,7 @@ export function Dashboard({
       <section className="section">
         <div className="section-title">
           <div><p className="eyebrow" style={{ marginTop: "15px" }}>CURRENTLY PLAYING</p></div>
-          <button className="text-button" onClick={openLibrary}>View all <ChevronRight size={14} /></button>
+          <button className="text-button" onClick={() => openLibrary("Playing")}>View all <ChevronRight size={14} /></button>
         </div>
         {gameRow(playing, "Games you start will show up here.", (g) => `${ago(lastTouched(g))} · ${hours(g.totalSeconds)}`)}
       </section>
@@ -357,7 +364,7 @@ export function Dashboard({
       <section className="section">
         <div className="section-title">
           <div><p className="eyebrow" style={{ marginTop: "15px" }}>COMPLETED</p></div>
-          <button className="text-button" onClick={openLibrary}>View all <ChevronRight size={14} /></button>
+          <button className="text-button" onClick={() => openLibrary("Completed")}>View all <ChevronRight size={14} /></button>
         </div>
         {gameRow(completedGames, "No completed games yet.", (g) => `${g.finishedAt ? ago(Date.parse(g.finishedAt) || lastTouched(g)) : ago(lastTouched(g))} · ${hours(g.totalSeconds)}`)}
       </section>
@@ -383,27 +390,15 @@ export function Dashboard({
         />
       )}
 
-      {showWishlistAll && (
-        <div className="modal-backdrop" onClick={() => setShowWishlistAll(false)}>
-          <div className="modal glass wishlist-modal" onClick={(e) => e.stopPropagation()} style={{ width: "min(700px, 90vw)", maxHeight: "80vh", overflowY: "auto", padding: "24px" }}>
-            <div className="modal-head">
-              <h2>Wishlist</h2> <p className="eyebrow" style={{ marginRight: "70%" }}>{wishlistgames.length} {wishlistgames.length === 1 ? "game" : "games"}</p>
-              <button className="icon-btn" onClick={() => setShowWishlistAll(false)}><X size={18} /></button>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "14px" }}>
-              {wishlistgames.map((g) => (
-                <button key={g.id} className="recent-card" onClick={() => { setShowWishlistAll(false); openGame(g.id); }}>
-                  <div className="recent-art" style={g.cover ? { backgroundImage: `url(${g.cover})` } : undefined}>
-                    {!g.cover && <Gamepad2 size={26} />}
-                  </div>
-                  <strong>{g.title}</strong>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
       <CollectionShowcase data={data} update={update} openGame={openGame} openDiscover={openDiscoverGame} />
+      {picker && (
+        <RandomPicker
+          pool={picker}
+          onClose={() => setPicker(null)}
+          onOpen={openGame}
+          onStart={(g) => update({ ...data, games: data.games.map((x) => (x.id === g.id ? { ...x, status: "Playing", startedAt: x.startedAt ?? new Date().toISOString().slice(0, 10) } : x)) })}
+        />
+      )}
     </>
   );
 }

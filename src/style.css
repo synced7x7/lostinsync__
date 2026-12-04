@@ -658,6 +658,7 @@ nav {
     letter-spacing: -.4px
 }
 
+.section-actions { display: flex; align-items: center; gap: 14px }
 .text-button {
     display: flex;
     align-items: center;
