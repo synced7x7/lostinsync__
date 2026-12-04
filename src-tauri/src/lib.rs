@@ -1126,6 +1126,42 @@ async fn igdb_discover_feed(
     let base = "name,summary,first_release_date,total_rating,total_rating_count,hypes,follows,cover.image_id";
     let released = format!("game_type = 0 & first_release_date <= {now}");
 
+const DISCOVER_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(1800);
+
+static SIMPLE_FEED_CACHE: std::sync::OnceLock<
+    Mutex<std::collections::HashMap<String, (std::time::Instant, Value)>>
+> = std::sync::OnceLock::new();
+
+static RANKED_FEED_CACHE: std::sync::OnceLock<
+    Mutex<std::collections::HashMap<String, (std::time::Instant, Vec<Value>)>>
+> = std::sync::OnceLock::new();
+
+static FOR_YOU_CACHE: std::sync::OnceLock<
+    Mutex<Option<(std::time::Instant, String, Vec<Value>)>>
+> = std::sync::OnceLock::new();
+
+fn for_you_cache_key(
+    weights: &std::collections::HashMap<String, f64>,
+    owned: &[i64],
+    confidence: f64,
+) -> String {
+    let mut w: Vec<(&String, &f64)> = weights.iter().collect();
+    w.sort_by(|a, b| a.0.cmp(b.0));
+    let mut ids = owned.to_vec();
+    ids.sort_unstable();
+    let w_str = w
+        .into_iter()
+        .map(|(k, v)| format!("{k}:{v:.4}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let id_str = ids
+        .into_iter()
+        .map(|i| i.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    format!("{confidence:.4}|{w_str}|{id_str}")
+}
+
     // Sections that IGDB can sort and page by itself.
     // (IGDB allows only one sort field, so the guide's secondary "total_rating desc" sort for Popular is not possible.)
     let simple: Option<(String, &str)> = match feed.as_str() {
@@ -1136,39 +1172,78 @@ async fn igdb_discover_feed(
         _ => None,
     };
     if let Some((where_clause, sort)) = simple {
+        let clamped_limit = limit.clamp(1, 30);
+        let clamped_offset = offset.clamp(0, 90);
+        let cache_key = format!("{feed}:{clamped_offset}:{clamped_limit}");
+        let cache = SIMPLE_FEED_CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+        if let Ok(guard) = cache.lock() {
+            if let Some((fetched_at, cached_val)) = guard.get(&cache_key) {
+                if fetched_at.elapsed() < DISCOVER_CACHE_TTL {
+                    return Ok(cached_val.clone());
+                }
+            }
+        }
         let fields = if feed == "anticipated" { format!("{base},artworks.image_id,screenshots.image_id") } else { base.to_string() };
         let body = format!(
-            "fields {fields}; where {where_clause}; sort {sort}; limit {}; offset {};",
-            limit.clamp(1, 30),
-            offset.clamp(0, 90)
+            "fields {fields}; where {where_clause}; sort {sort}; limit {clamped_limit}; offset {clamped_offset};"
         );
         let rows = igdb_post(&auth, "games", body, &client_id, &client_secret).await?;
-        return Ok(Value::Array(discover_games(&rows).iter().map(discover_item).collect()));
+        let val = Value::Array(discover_games(&rows).iter().map(discover_item).collect());
+        if let Ok(mut guard) = cache.lock() {
+            guard.insert(cache_key, (std::time::Instant::now(), val.clone()));
+        }
+        return Ok(val);
     }
 
     // Sections ranked in Rust: fetch a candidate pool from IGDB, score it, then page the result.
+    if feed == "forYou" {
+        let weights = genre_weights.unwrap_or_default();
+        let owned_vec = owned_ids.unwrap_or_default();
+        let conf = confidence.unwrap_or(1.0).clamp(0.0, 1.0);
+        let cache_key = for_you_cache_key(&weights, &owned_vec, conf);
+        let cache = FOR_YOU_CACHE.get_or_init(|| Mutex::new(None));
+        if let Ok(guard) = cache.lock() {
+            if let Some((fetched_at, cached_key, cached_ranked)) = guard.as_ref() {
+                if cached_key == &cache_key && fetched_at.elapsed() < DISCOVER_CACHE_TTL {
+                    return Ok(page(cached_ranked.clone(), offset, limit));
+                }
+            }
+        }
+        let c = global_avg(&auth, now, &client_id, &client_secret).await;
+        let owned: HashSet<i64> = owned_vec.into_iter().collect();
+        let mut by_weight: Vec<(&String, &f64)> = weights.iter().collect();
+        by_weight.sort_by(|a, b| b.1.partial_cmp(a.1).unwrap_or(std::cmp::Ordering::Equal));
+        let genre_filter = by_weight
+            .iter()
+            .take(12)
+            .map(|(g, _)| format!("genres.name = \"{}\"", q(g)))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let where_clause = if genre_filter.is_empty() {
+            // empty library: popular, highly rated main games
+            format!("total_rating != null & total_rating_count > 500 & {released}")
+        } else {
+            format!("({genre_filter}) & total_rating != null & total_rating_count > 10 & {released}")
+        };
+        let pool = fetch_pool(&auth, &format!("{base},genres.name"), &where_clause, "total_rating desc", 200, &client_id, &client_secret).await?;
+        let ranked = rank_for_you(pool, &weights, &owned, conf, c);
+        if let Ok(mut guard) = cache.lock() {
+            *guard = Some((std::time::Instant::now(), cache_key, ranked.clone()));
+        }
+        return Ok(page(ranked, offset, limit));
+    }
+
+    let ranked_cache = RANKED_FEED_CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+    if let Ok(guard) = ranked_cache.lock() {
+        if let Some((fetched_at, cached_ranked)) = guard.get(&feed) {
+            if fetched_at.elapsed() < DISCOVER_CACHE_TTL {
+                return Ok(page(cached_ranked.clone(), offset, limit));
+            }
+        }
+    }
+
     let c = global_avg(&auth, now, &client_id, &client_secret).await;
     let ranked: Vec<Value> = match feed.as_str() {
-        "forYou" => {
-            let weights = genre_weights.unwrap_or_default();
-            let owned: HashSet<i64> = owned_ids.unwrap_or_default().into_iter().collect();
-            let mut by_weight: Vec<(&String, &f64)> = weights.iter().collect();
-            by_weight.sort_by(|a, b| b.1.partial_cmp(a.1).unwrap_or(std::cmp::Ordering::Equal));
-            let genre_filter = by_weight
-                .iter()
-                .take(12)
-                .map(|(g, _)| format!("genres.name = \"{}\"", q(g)))
-                .collect::<Vec<_>>()
-                .join(" | ");
-            let where_clause = if genre_filter.is_empty() {
-                // empty library: popular, highly rated main games
-                format!("total_rating != null & total_rating_count > 500 & {released}")
-            } else {
-                format!("({genre_filter}) & total_rating != null & total_rating_count > 10 & {released}")
-            };
-            let pool = fetch_pool(&auth, &format!("{base},genres.name"), &where_clause, "total_rating desc", 200, &client_id, &client_secret).await?;
-            rank_for_you(pool, &weights, &owned, confidence.unwrap_or(1.0).clamp(0.0, 1.0), c)
-        }
         "topRated" => {
             let w = format!("total_rating != null & total_rating_count > 1500 & {released}");
             rank_top_rated(fetch_pool(&auth, base, &w, "total_rating desc", 100, &client_id, &client_secret).await?, c)
@@ -1198,6 +1273,9 @@ async fn igdb_discover_feed(
             return Err("Unknown discovery feed.".into());
         }
     };
+    if let Ok(mut guard) = ranked_cache.lock() {
+        guard.insert(feed, (std::time::Instant::now(), ranked.clone()));
+    }
     Ok(page(ranked, offset, limit))
 }
 

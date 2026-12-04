@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { GitBranch, Layers, X } from "lucide-react";
-import { igdbSeries, type IgdbCreds, type SeriesData } from "../data/igdb";
+import { igdbSeriesCached, type IgdbCreds, type SeriesData } from "../data/igdb";
 
 type T = {
     cols: Map<number, SeriesData["collections"][number]>;
@@ -53,8 +53,20 @@ function SeriesModal({ igdbId, creds, onClose, onOpenGame }: { igdbId: number; c
     const [data, setData] = useState<SeriesData>();
     const [err, setErr] = useState("");
     useEffect(() => {
-        igdbSeries(igdbId, creds).then(setData).catch((e) => setErr(String(e)));
-    }, [igdbId]);
+        let cancelled = false;
+        setData(undefined);
+        setErr("");
+        igdbSeriesCached(igdbId, creds)
+            .then((next) => {
+                if (!cancelled) setData(next);
+            })
+            .catch((e) => {
+                if (!cancelled) setErr(String(e));
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [igdbId, creds.clientId, creds.clientSecret]);
     const t = useMemo<T | null>(() => {
         if (!data) return null;
         const kids = new Map<number, number[]>();
@@ -89,9 +101,20 @@ function SeriesModal({ igdbId, creds, onClose, onOpenGame }: { igdbId: number; c
 
 export function SeriesButton({ igdbId, creds, onOpenGame }: { igdbId: number; creds: IgdbCreds; onOpenGame?: (id: number) => void }) {
     const [open, setOpen] = useState(false);
+    const prefetch = () => {
+        if (creds.clientId && creds.clientSecret) {
+            void igdbSeriesCached(igdbId, creds).catch(() => {});
+        }
+    };
     return (
         <>
-            <button className="series-marker" onClick={() => setOpen(true)} title="View series">
+            <button
+                className="series-marker"
+                onClick={() => setOpen(true)}
+                onMouseEnter={prefetch}
+                onFocus={prefetch}
+                title="View series"
+            >
                 <GitBranch size={15} />
                 <span>Series</span>
             </button>

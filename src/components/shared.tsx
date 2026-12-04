@@ -1,7 +1,10 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   CalendarDays,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Star,
   Trophy,
   X,
@@ -196,7 +199,18 @@ export function TrophyToggle({
 
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FULL_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const pad = (n: number) => String(n).padStart(2, "0");
+const toIso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const parseIsoParts = (v?: string): [number, number, number] | null => {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const [y, m, d] = v.split("-").map(Number);
+  return [y, m - 1, d];
+};
 
 export const formatDate = (v?: string) => {
   if (!v) return "";
@@ -219,6 +233,257 @@ export const parseDate = (raw: string): string | undefined => {
   return isNaN(d.getTime()) ? undefined : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+function CalendarPopover({
+  anchorRef,
+  value,
+  todayValue,
+  min,
+  max,
+  onSelect,
+  onClose,
+}: {
+  anchorRef: React.RefObject<HTMLDivElement | null>;
+  value?: string;
+  todayValue: string;
+  min?: string;
+  max?: string;
+  onSelect: (iso: string | undefined) => void;
+  onClose: () => void;
+}) {
+  const initial = parseIsoParts(value) ?? parseIsoParts(max && todayValue > max ? max : todayValue) ?? [2026, 0, 1];
+  const [viewYear, setViewYear] = useState(initial[0]);
+  const [viewMonth, setViewMonth] = useState(initial[1]);
+  const [mode, setMode] = useState<"days" | "months" | "years">("days");
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0, top: 0 });
+  const popRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const updatePos = () => {
+      const el = anchorRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const width = 286;
+      const estHeight = 336;
+      const left = Math.max(12, Math.min(r.right - width, window.innerWidth - width - 12));
+      const spaceBelow = window.innerHeight - r.bottom - 12;
+      const spaceAbove = r.top - 12;
+      if (spaceBelow < estHeight && spaceAbove >= estHeight) {
+        setPos({ left, bottom: window.innerHeight - r.top + 8 });
+      } else {
+        setPos({ left, top: Math.min(r.bottom + 8, Math.max(12, window.innerHeight - estHeight - 12)) });
+      }
+    };
+    updatePos();
+    window.addEventListener("resize", updatePos);
+    return () => window.removeEventListener("resize", updatePos);
+  }, [anchorRef]);
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (popRef.current?.contains(t) || anchorRef.current?.contains(t)) return;
+      onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [anchorRef, onClose]);
+
+  const cells = useMemo(() => {
+    const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
+    const list: { iso: string; day: number; outside: boolean }[] = [];
+    for (let i = firstDow - 1; i >= 0; i--) {
+      const d = prevMonthDays - i;
+      const pm = viewMonth === 0 ? 11 : viewMonth - 1;
+      const py = viewMonth === 0 ? viewYear - 1 : viewYear;
+      list.push({ iso: toIso(py, pm, d), day: d, outside: true });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      list.push({ iso: toIso(viewYear, viewMonth, d), day: d, outside: false });
+    }
+    let nextDay = 1;
+    while (list.length < 42) {
+      const nm = viewMonth === 11 ? 0 : viewMonth + 1;
+      const ny = viewMonth === 11 ? viewYear + 1 : viewYear;
+      list.push({ iso: toIso(ny, nm, nextDay), day: nextDay, outside: true });
+      nextDay++;
+    }
+    return list;
+  }, [viewYear, viewMonth]);
+
+  const yearBase = Math.floor(viewYear / 12) * 12;
+  const isDisabled = (iso: string) => Boolean((min && iso < min) || (max && iso > max));
+  const todayDisabled = isDisabled(todayValue);
+
+  const stepMonth = (delta: number) => {
+    const d = new Date(viewYear, viewMonth + delta, 1);
+    setViewYear(d.getFullYear());
+    setViewMonth(d.getMonth());
+  };
+
+  return createPortal(
+    <div
+      ref={popRef}
+      className="cal-popover glass"
+      role="dialog"
+      aria-label="Choose date"
+      style={{ left: pos.left, top: pos.top, bottom: pos.bottom }}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="cal-head">
+        <button
+          type="button"
+          className="cal-nav"
+          aria-label={mode === "days" ? "Previous month" : mode === "months" ? "Previous year" : "Previous 12 years"}
+          onClick={() => {
+            if (mode === "days") stepMonth(-1);
+            else if (mode === "months") setViewYear((y) => y - 1);
+            else setViewYear((y) => y - 12);
+          }}
+        >
+          <ChevronLeft size={15} />
+        </button>
+
+        <div className="cal-title-group">
+          {mode === "days" && (
+            <>
+              <button type="button" className="cal-title-btn" onClick={() => setMode("months")}>
+                {FULL_MONTHS[viewMonth]}
+              </button>
+              <button type="button" className="cal-title-btn muted" onClick={() => setMode("years")}>
+                {viewYear}
+              </button>
+            </>
+          )}
+          {mode === "months" && (
+            <button type="button" className="cal-title-btn" onClick={() => setMode("years")}>
+              {viewYear}
+            </button>
+          )}
+          {mode === "years" && (
+            <span className="cal-title-label">{yearBase} – {yearBase + 11}</span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="cal-nav"
+          aria-label={mode === "days" ? "Next month" : mode === "months" ? "Next year" : "Next 12 years"}
+          onClick={() => {
+            if (mode === "days") stepMonth(1);
+            else if (mode === "months") setViewYear((y) => y + 1);
+            else setViewYear((y) => y + 12);
+          }}
+        >
+          <ChevronRight size={15} />
+        </button>
+      </div>
+
+      {mode === "days" && (
+        <>
+          <div className="cal-weekdays">
+            {WEEKDAYS.map((w) => <span key={w}>{w}</span>)}
+          </div>
+          <div className="cal-grid">
+            {cells.map((c) => {
+              const disabled = isDisabled(c.iso);
+              const selected = c.iso === value;
+              const isToday = c.iso === todayValue;
+              return (
+                <button
+                  key={c.iso}
+                  type="button"
+                  disabled={disabled}
+                  className={`cal-day${c.outside ? " outside" : ""}${selected ? " selected" : ""}${isToday ? " today" : ""}`}
+                  onClick={() => { onSelect(c.iso); onClose(); }}
+                >
+                  {c.day}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {mode === "months" && (
+        <div className="cal-pick-grid">
+          {MONTHS.map((m, idx) => {
+            const first = toIso(viewYear, idx, 1);
+            const last = toIso(viewYear, idx, new Date(viewYear, idx + 1, 0).getDate());
+            const disabled = Boolean((min && last < min) || (max && first > max));
+            const active = idx === viewMonth;
+            return (
+              <button
+                key={m}
+                type="button"
+                disabled={disabled}
+                className={`cal-pick-item${active ? " selected" : ""}`}
+                onClick={() => { setViewMonth(idx); setMode("days"); }}
+              >
+                {m}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {mode === "years" && (
+        <div className="cal-pick-grid">
+          {Array.from({ length: 12 }, (_, i) => yearBase + i).map((yr) => {
+            const first = toIso(yr, 0, 1);
+            const last = toIso(yr, 11, 31);
+            const disabled = Boolean((min && last < min) || (max && first > max));
+            const active = yr === viewYear;
+            return (
+              <button
+                key={yr}
+                type="button"
+                disabled={disabled}
+                className={`cal-pick-item${active ? " selected" : ""}`}
+                onClick={() => { setViewYear(yr); setMode("months"); }}
+              >
+                {yr}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="cal-foot">
+        <button
+          type="button"
+          className="cal-foot-btn"
+          disabled={todayDisabled}
+          onClick={() => { onSelect(todayValue); onClose(); }}
+        >
+          Today
+        </button>
+        <button
+          type="button"
+          className="cal-foot-btn subtle"
+          disabled={!value}
+          onClick={() => { onSelect(undefined); onClose(); }}
+        >
+          Clear
+        </button>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 export function DateField({
   label, value, onChange, min, max, capAtToday = false,
 }: {
@@ -232,7 +497,8 @@ export function DateField({
   const [text, setText] = useState(formatDate(value));
   const [saved, setSaved] = useState(false);
   const [invalid, setInvalid] = useState("");
-  const pickerRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const fieldRef = useRef<HTMLDivElement>(null);
   const today = new Date();
   const todayValue = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
   const effectiveMax = capAtToday ? (max && max < todayValue ? max : todayValue) : max;
@@ -263,43 +529,51 @@ export function DateField({
     if (capped !== value) save(capped);
   };
   return (
-    <label>
-      {label}
-      <div className="date-field">
-        <input
-          type="text"
-          className={saved ? "saved" : ""}
-          placeholder="e.g. 1 Oct, 2026"
-          value={text}
-          onChange={(e) => { setText(e.target.value); setSaved(false); setInvalid(""); }}
-          onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && commit(text)}
-          onPaste={(e) => {
-            const parsed = parseDate(e.clipboardData.getData("text"));
-            if (parsed) { e.preventDefault(); setText(formatDate(parsed)); commit(parsed); }
-          }}
-        />
-        <button
-          type="button"
-          className={saved ? "icon-btn active" : "icon-btn"}
-          title="Open calendar"
-          onClick={() => pickerRef.current?.showPicker()}
-        >
-          {saved ? <Check size={16} /> : <CalendarDays size={16} />}
-        </button>
-        <input
-          ref={pickerRef}
-          type="date"
-          className="date-native"
-          tabIndex={-1}
+    <>
+      <label>
+        {label}
+        <div className="date-field" ref={fieldRef}>
+          <input
+            type="text"
+            className={saved ? "saved" : ""}
+            placeholder="e.g. 1 Oct, 2026"
+            value={text}
+            onChange={(e) => { setText(e.target.value); setSaved(false); setInvalid(""); }}
+            onBlur={(e) => commit(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && commit(text)}
+            onPaste={(e) => {
+              const parsed = parseDate(e.clipboardData.getData("text"));
+              if (parsed) { e.preventDefault(); setText(formatDate(parsed)); commit(parsed); }
+            }}
+          />
+          <button
+            type="button"
+            className={saved ? "icon-btn active" : open ? "icon-btn open" : "icon-btn"}
+            title="Open calendar"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {saved ? <Check size={16} /> : <CalendarDays size={16} />}
+          </button>
+        </div>
+        {invalid && <span className="date-error">{invalid}</span>}
+      </label>
+      {open && (
+        <CalendarPopover
+          anchorRef={fieldRef}
+          value={value}
+          todayValue={todayValue}
           min={min}
           max={effectiveMax}
-          value={value ?? ""}
-          onChange={(e) => commit(e.target.value)}
+          onSelect={(iso) => {
+            setInvalid("");
+            setText(formatDate(iso));
+            if (iso !== value) save(iso);
+          }}
+          onClose={() => setOpen(false)}
         />
-      </div>
-      {invalid && <span className="date-error">{invalid}</span>}
-    </label>
+      )}
+    </>
   );
 }
 
