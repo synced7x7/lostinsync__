@@ -2,11 +2,17 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { Gamepad2, Plus, X } from "lucide-react";
 import { formatCount, formatHours, STATUSES, validateGame, type Game, type Status } from "../domain/game";
 import { hasTauri, igdbDetails, igdbImages, igdbSearch, type IgdbCreds, type IgdbDebugImage, type IgdbGame, type IgdbHit } from "../data/igdb";
+import { igdbSemanticSearch, semanticQuery } from "../data/semantic-search";
 import { createPortal } from "react-dom";
 import { DateField, TrophyToggle, PlatformPicker, StarRating } from "../components/shared";
 import { ALL_PLATFORMS, emulatedOn, PC, GAME_TYPES } from "../data/platform";
 
 const now = () => new Date().toISOString();
+const PERSONAL_NOTE_CHAR_LIMIT = 200;
+
+function limitPersonalNoteChars(value: string) {
+  return value.slice(0, PERSONAL_NOTE_CHAR_LIMIT);
+}
 
 export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void; onAdd: (game: Game) => void; igdb: IgdbCreds; initial?: Game }) {
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -20,7 +26,7 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
   const [status, setStatus] = useState<Status>(initial?.status ?? "Completed");
   const [rating, setRating] = useState(initial?.rating ?? 0);
   const [platinumed, setPlatinumed] = useState(initial?.platinumed ?? false);
-  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [notes, setNotes] = useState(() => limitPersonalNoteChars(initial?.notes ?? ""));
   const [startedAt, setStartedAt] = useState(initial?.startedAt ?? "");
   const [finishedAt, setFinishedAt] = useState(initial?.finishedAt ?? "");
   const [hours, setHours] = useState(String(Math.floor((initial?.totalSeconds ?? 0) / 3600)));
@@ -51,11 +57,16 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
   const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
   useEffect(() => {
-    if (!canSearch || !open || title.trim().length < 2) { setHits([]); return; }
+    const semantic = semanticQuery(title);
+    const query = semantic === null ? title.trim() : semantic;
+    if (!canSearch || !open || query.length < 2) { setHits([]); return; }
     let stale = false;
     const t = setTimeout(async () => {
       setSearching(true);
-      try { const r = await igdbSearch(title.trim(), igdb); if (!stale) setHits(r); }
+      try {
+        const r = semantic === null ? await igdbSearch(query, igdb) : await igdbSemanticSearch(query, igdb);
+        if (!stale) setHits(r);
+      }
       catch (e) { if (!stale) { setHits([]); setError(String(e)); } }
       finally { if (!stale) setSearching(false); }
     }, 350);
@@ -114,6 +125,7 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
   };
 
   const submit = () => {
+    if (semanticQuery(title) !== null) { setError("Choose a game from the semantic search results before saving."); return; }
     const issue = validateGame(title);
     if (issue) { setError(issue); return; }
     const safeStartedAt = startedAt > todayValue ? todayValue : startedAt;
@@ -199,10 +211,10 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
                 value={title}
                 onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
                 onChange={(e) => { setTitle(e.target.value); setPicked(undefined); setOpen(true); }}
-                placeholder={canSearch ? "Search IGDB, type a title, or use & 12345…" : "What are you playing?"}
+                placeholder={canSearch ? "Search IGDB · / exact title · & ID · @ meaning…" : "What are you playing?"}
               />
-              {!searching && <span className="igdb-hint">Write "/(space)&lt;title&gt;" for strict search (exact & case match)</span>}
-              {searching && <span className="igdb-hint">Searching IGDB…</span>}
+              {!searching && <span className="igdb-hint">Use "/ &lt;title&gt;" for exact search or "@ &lt;description&gt;" for semantic search. The local model downloads on first use.</span>}
+              {searching && <span className="igdb-hint">Searching IGDB… semantic matching runs locally.</span>}
               {!canSearch && <span className="igdb-hint">{hasTauri ? "Add IGDB keys in Settings to auto-fill." : "IGDB lookup works in the desktop app only."}</span>}
               {open && hits.length > 0 && (
                 <div className="igdb-dropdown glass">
@@ -226,7 +238,10 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
             </div>
             {emu.length > 0 && <p className="emu-note">Emulation detected: {emu.join(", ")}</p>}
             <label>Genre<input value={genre} onChange={(e) => setGenre(e.target.value)} placeholder="RPG, strategy…" /></label>
-            <label>Personal note<textarea style={{ height: 56, minHeight: 56 }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Your thoughts on this game…" /></label>
+            <label>Personal note
+              <textarea style={{ height: 56, minHeight: 56 }} maxLength={PERSONAL_NOTE_CHAR_LIMIT} value={notes} onChange={(e) => setNotes(limitPersonalNoteChars(e.target.value))} placeholder="Your thoughts on this game…" />
+              <small className="personal-note-word-count">{notes.length}/{PERSONAL_NOTE_CHAR_LIMIT} characters</small>
+            </label>
             {picked && <p className="muted add-igdb">IGDB {picked.rating ?? "—"}/100 · {formatCount(picked.ratingCount)} ratings · Avg {formatHours(picked.timeAvg)} · Main {formatHours(picked.timeMain)} · 100% {formatHours(picked.timeFull)}</p>}
           </div>
 

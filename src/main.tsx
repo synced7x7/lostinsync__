@@ -24,11 +24,11 @@ import {
   Timer,
   Trophy,
   Trash2,
-  Notebook,
   ArrowDown,
   ArrowUp,
   Building2,
   CalendarDays,
+  Quote,
   Star,
   Link2,
 } from "lucide-react";
@@ -1175,6 +1175,15 @@ function Details({
             </section>
           )}
         </div>
+
+        {game.notes && (
+          <aside className="detail-note-quote">
+            <div className="detail-note-quote__content">
+              <Quote size={38} className="detail-note-quote__icon" aria-hidden="true" />
+              <span className="detail-note-quote__text">{game.notes}</span>
+            </div>
+          </aside>
+        )}
       </div>
 
       {isBundle(game.gameType) && game.igdbId && (
@@ -1192,15 +1201,6 @@ function Details({
       )}
 
       <MediaSection game={game} save={saveGame} igdbMedia={{ images: game.igdbImages ?? [], videos: game.igdbVideos ?? [] }} />
-
-      <section className="glass note-card" onClick={() => setEditing(true)} title="Edit note">
-        <Notebook size={15} />
-        <div>
-          <span className="eyebrow" style={{ margin: 0 }}>PERSONAL NOTE</span>
-          <p>{game.notes || "No note yet. Tap to add one."}</p>
-        </div>
-        <PenLine size={14} />
-      </section>
 
       {editing && (
         <AddGame

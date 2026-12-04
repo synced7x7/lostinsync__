@@ -1,5 +1,9 @@
 export type IgdbCreds = { clientId: string; clientSecret: string };
 export type IgdbHit = { id: number; name: string; releaseTs?: number; developer?: string; cover?: string; gameType?: string };
+export type IgdbSemanticCandidate = IgdbHit & {
+  summary?: string; storyline?: string; genres: string[]; themes: string[];
+  playerPerspectives: string[]; platforms: string[]; rating?: number; ratingCount?: number;
+};
 export type IgdbExternalGame = { source: number; url?: string; name?: string; platform?: number; year?: number };
 export type IgdbGame = {
   id: number; name: string; developer?: string; releaseTs?: number; description?: string;
@@ -62,6 +66,13 @@ export async function igdbSearch(query: string, c: IgdbCreds) {
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<IgdbHit[]>("igdb_search", { query, clientId: c.clientId, clientSecret: c.clientSecret });
 }
+export async function igdbSemanticCandidates(c: IgdbCreds) {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<IgdbSemanticCandidate[]>("igdb_semantic_candidates", { clientId: c.clientId, clientSecret: c.clientSecret });
+}
+const semanticCandidatesCache = new Map<string, Entry<IgdbSemanticCandidate[]>>();
+export const igdbSemanticCandidatesCached = (c: IgdbCreds) =>
+  memo(semanticCandidatesCache, c.clientId, () => igdbSemanticCandidates(c), 2);
 export async function igdbDetails(id: number, c: IgdbCreds) {
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<IgdbGame>("igdb_details", { id, clientId: c.clientId, clientSecret: c.clientSecret });

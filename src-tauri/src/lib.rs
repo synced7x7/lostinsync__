@@ -3,7 +3,7 @@
 use rusqlite::{ Connection, OptionalExtension, params };
 use serde::Serialize;
 use std::sync::Mutex;
-use std::time::{ Duration, Instant };
+use std::time::{ Duration, Instant, SystemTime, UNIX_EPOCH };
 use tauri::Manager;
 use serde_json::{ json, Value };
 use std::collections::{ HashMap, HashSet };
@@ -204,6 +204,25 @@ struct IgdbHit {
     developer: Option<String>,
     cover: Option<String>,
     game_type: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IgdbSemanticCandidate {
+    id: i64,
+    name: String,
+    release_ts: Option<i64>,
+    developer: Option<String>,
+    cover: Option<String>,
+    game_type: Option<String>,
+    summary: Option<String>,
+    storyline: Option<String>,
+    genres: Vec<String>,
+    themes: Vec<String>,
+    player_perspectives: Vec<String>,
+    platforms: Vec<String>,
+    rating: Option<i64>,
+    rating_count: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -604,6 +623,51 @@ async fn igdb_search(
             })
             .unwrap_or_default()
     )
+}
+
+#[tauri::command]
+async fn igdb_semantic_candidates(
+    auth: tauri::State<'_, IgdbAuth>,
+    client_id: String,
+    client_secret: String
+) -> Result<Vec<IgdbSemanticCandidate>, String> {
+    let recent_after = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_secs() as i64 - 5 * 365 * 24 * 60 * 60;
+    let fields = "name,summary,storyline,first_release_date,game_type.type,genres.name,themes.name,player_perspectives.name,platforms.name,total_rating,total_rating_count,cover.image_id,involved_companies.developer,involved_companies.company.name";
+    let queries = [
+        format!("fields {fields}; where version_parent = null & game_type = 0 & total_rating_count >= 5; sort total_rating desc; limit 160;"),
+        format!("fields {fields}; where version_parent = null & game_type = 0 & first_release_date > {recent_after}; sort first_release_date desc; limit 120;"),
+    ];
+    let mut seen = HashSet::new();
+    let mut candidates = Vec::new();
+    for query in queries {
+        let response = igdb_post_paced(&auth, true, "games", query, &client_id, &client_secret).await?;
+        if let Some(games) = response.as_array() {
+            for game in games {
+                let Some(id) = game["id"].as_i64() else { continue };
+                if !seen.insert(id) { continue; }
+                candidates.push(IgdbSemanticCandidate {
+                    id,
+                    name: game["name"].as_str().unwrap_or("").to_string(),
+                    release_ts: game["first_release_date"].as_i64(),
+                    developer: developer_of(game),
+                    cover: game["cover"]["image_id"].as_str().map(|image| img(image, "cover_small")),
+                    game_type: game["game_type"]["type"].as_str().map(String::from),
+                    summary: game["summary"].as_str().map(String::from),
+                    storyline: game["storyline"].as_str().map(String::from),
+                    genres: names(&game["genres"]),
+                    themes: names(&game["themes"]),
+                    player_perspectives: names(&game["player_perspectives"]),
+                    platforms: names(&game["platforms"]),
+                    rating: game["total_rating"].as_f64().map(|rating| rating.round() as i64),
+                    rating_count: game["total_rating_count"].as_i64(),
+                });
+            }
+        }
+    }
+    Ok(candidates)
 }
 
 #[tauri::command]
@@ -2271,6 +2335,7 @@ pub fn run() {
                 store_image,
                 delete_images,
                 igdb_search,
+                igdb_semantic_candidates,
                 igdb_details,
                 igdb_images,
                 igdb_series,

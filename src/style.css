@@ -848,10 +848,55 @@ nav {
 }
 
 .detail-grid {
+    position: relative;
     display: grid;
     grid-template-columns: 1.2fr .8fr;
     gap: 16px;
     margin-top: 16px
+}
+
+.detail-note-quote {
+    position: absolute;
+    top: 55%;
+    left: calc(100% + 17px);
+    z-index: 1;
+    width: max-content;
+    max-width: clamp(150px, 15vw, 205px);
+    transform: translateY(-50%);
+}
+
+.detail-note-quote__content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 0 8px 15px;
+    border: 0;
+    border-left: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+    background: transparent;
+    text-align: left;
+}
+
+.detail-note-quote__icon {
+    flex: none;
+    align-self: flex-end;
+    color: var(--accent);
+    opacity: .76;
+    transform: rotate(90deg);
+    margin-bottom: 5px;
+}
+
+.detail-note-quote__text {
+    width: 100%;
+    color: var(--text);
+    opacity: 0.6;
+    font: italic 500 clamp(20px, 1.65vw, 23px)/1.4 Georgia, "Times New Roman", serif;
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    max-height: min(58vh, 480px);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .detail-panel {
@@ -1235,6 +1280,14 @@ nav {
     resize: none
 }
 
+.modal-wide .personal-note-word-count {
+    display: block;
+    margin-top: -4px;
+    color: var(--muted);
+    font-size: 10px;
+    text-align: right
+}
+
 .modal-wide .form-grid {
     gap: 10px
 }
@@ -1448,6 +1501,33 @@ nav {
 
     .page {
         padding-inline: 28px
+    }
+}
+
+@media(max-width:1200px) {
+    .detail-note-quote {
+        position: static;
+        grid-column: 1 / -1;
+        width: auto;
+        margin-top: 2px;
+        padding: 14px 18px;
+        transform: none;
+        border-radius: 14px;
+        background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 76%);
+    }
+
+    .detail-note-quote__content {
+        width: max-content;
+        max-width: min(100%, 720px);
+        align-items: flex-start;
+        margin: 0 auto;
+        padding: 4px 12px;
+        border-left: 0;
+        text-align: left;
+    }
+
+    .detail-note-quote__text {
+        font-size: clamp(19px, 2.4vw, 25px);
     }
 }
 

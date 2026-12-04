@@ -36,11 +36,12 @@ function swapModules(): Plugin {
 function csp(proxyOrigin: string): Plugin {
   const policy = [
     "default-src 'self'",
-    "script-src 'self' https://accounts.google.com",
+    "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https://images.igdb.com https://i.ytimg.com https://img.youtube.com",
-    `connect-src 'self' ${proxyOrigin} https://www.googleapis.com https://accounts.google.com`,
+    `connect-src 'self' ${proxyOrigin} https://www.googleapis.com https://accounts.google.com https://huggingface.co https://*.huggingface.co https://*.hf.co`,
+    "worker-src 'self' blob:",
     "frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com",
     "object-src 'none'",
     "base-uri 'self'",
