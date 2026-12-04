@@ -17,7 +17,7 @@ const ABOUT = {
     { label: "Weight / Height", value: "76kg / 5'11''" },
     { label: "Currently into", value: "Football & Gym" },
     { label: "Favorite Anime", value: "Fullmetal Alchemist Brotherhood" },
-    { label: "Hobby", value: "Video Editing (AE + Blender)" },
+    { label: "Favorite Song", value: "M. - Anıl Emre Daldal" },
 
   ],
   stats: [

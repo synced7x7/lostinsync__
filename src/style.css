@@ -2795,6 +2795,9 @@ nav {
     background: rgba(240, 138, 181, .14)
 }
 
+.db-path { display: flex; align-items: center; gap: 8px; margin: 12px 0; padding: 10px 13px; font-size: 12px; color: var(--muted); background: var(--panel-strong); border-radius: 12px; overflow-wrap: anywhere; user-select: all }
+.db-path svg { flex: none; color: var(--accent-strong) }
+
 .confirm-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, .55); backdrop-filter: blur(6px); animation: confirm-fade .18s ease-out }
 .confirm-card { width: min(420px, 100%); padding: 28px 26px 22px; text-align: center; border-radius: 22px; animation: confirm-pop .22s cubic-bezier(.2, .9, .3, 1.2) }
 .confirm-icon { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 14px; color: var(--rose); background: color-mix(in srgb, var(--rose) 16%, transparent); border-radius: 50% }

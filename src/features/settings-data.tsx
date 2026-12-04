@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { AlertTriangle, Check, Download, FileSpreadsheet, Info, RefreshCw, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Check, Database, Download, FileSpreadsheet, FolderOpen, Info, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import { hasTauri, saveTextFile, type IgdbCreds } from "../data/igdb";
 import { importBackloggd, reportSections, reportToText, type BlEntry, type ImportProgress, type ImportReport } from "../data/backloggd";
 import type { AppData } from "../domain/game";
@@ -61,7 +61,10 @@ export function DataSection({ data, update }: Props) {
       <CsvImportSection data={data} update={update} />
       <SyncSection data={data} update={update} />
       <StoresSection data={data} update={update} />
-      <DeleteSection data={data} update={update} />
+      <div className="settings-pair">
+        <DatabaseSection />
+        <DeleteSection data={data} update={update} />
+      </div>
     </>
   );
 }
@@ -131,6 +134,35 @@ function StorageSection({ data, update }: Props) {
       </div>
       <NoticeBar notice={notice} onClose={() => setNotice(undefined)} />
       <p className="hint">Importing a backup replaces your current library. Backups never include your IGDB keys.</p>
+    </section>
+  );
+}
+
+function DatabaseSection() {
+  const [path, setPath] = useState("");
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    void import("@tauri-apps/api/core")
+      .then(({ invoke }) => invoke<string>("database_path"))
+      .then(setPath)
+      .catch(() => { });
+  }, []);
+  const open = async () => {
+    try {
+      const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+      await revealItemInDir(path);
+      setErr("");
+    } catch { setErr("Couldn't open the folder."); }
+  };
+  return (
+    <section className="glass settings-panel">
+      <p className="eyebrow">LOCAL STORAGE</p><h2>Database location</h2>
+      <p className="muted">Your library lives in a local SQLite file. Open its folder to back it up or inspect it.</p>
+      {path ? <code className="db-path"><Database size={14} /> {path}</code> : <p className="muted">Available in the desktop app only.</p>}
+      <div className="detail-actions">
+        <button className="button soft" disabled={!path} onClick={() => void open()}><FolderOpen size={15} /> Open database folder</button>
+      </div>
+      {err && <p className="muted">{err}</p>}
     </section>
   );
 }

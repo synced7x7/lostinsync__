@@ -72,6 +72,7 @@
 .setting-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent-strong) }
 
 .settings-panel--full { grid-column: 1 / -1 }
+.settings-pair { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px }
 
 .setting-cols {
     display: grid;
@@ -103,6 +104,7 @@
     .settings-grid { grid-template-columns: 1fr }
     .settings-panel:last-child { grid-column: auto }
     .settings-panel--full { grid-column: auto }
+    .settings-pair { grid-column: auto; grid-template-columns: 1fr }
     .setting-cols { grid-template-columns: repeat(2, 1fr) }
 }
 

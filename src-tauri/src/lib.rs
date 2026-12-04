@@ -149,6 +149,16 @@ async fn images_path(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn database_path(app: tauri::AppHandle) -> Result<String, String> {
+    let path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("lost-in-sync.sqlite");
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
 async fn store_image(app: tauri::AppHandle, data_uri: String) -> Result<String, String> {
     let (head, b64) = data_uri.split_once(',').ok_or("bad data uri")?;
     let ext = if head.contains("png") {
@@ -2099,6 +2109,7 @@ pub fn run() {
                 franchise_cache_load,
                 franchise_cache_save,
                 images_path,
+                database_path,
                 store_image,
                 delete_images,
                 igdb_search,
