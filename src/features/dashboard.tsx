@@ -126,24 +126,37 @@ export function Dashboard({
   const savePicks = (next: (string | undefined)[]) =>
     update({ ...data, profile: { ...data.profile, topFive: next.map((x) => x ?? "") } });
 
-  const recent = useMemo(
+  const playing = useMemo(
+    () => data.games.filter((g) => g.status === "Playing").sort((a, b) => lastTouched(b) - lastTouched(a)).slice(0, 7),
+    [data.games]
+  );
+  const completedGames = useMemo(
     () =>
       data.games
-        .filter((g) => !["Backlog", "Wishlist"].includes(g.status))
-        .sort((a, b) => {
-          const rank = (game: Game) => game.status === "Playing" ? 0 : game.status === "Completed" ? 1 : 2;
-          if (rank(a) !== rank(b)) return rank(a) - rank(b);
-          if (a.status === "Completed" && b.status === "Completed") {
-            const aHasEnd = Boolean(a.finishedAt);
-            const bHasEnd = Boolean(b.finishedAt);
-            if (aHasEnd !== bHasEnd) return aHasEnd ? -1 : 1;
-            if (aHasEnd && bHasEnd) return (Date.parse(b.finishedAt ?? "") || 0) - (Date.parse(a.finishedAt ?? "") || 0);
-          }
-          return lastTouched(b) - lastTouched(a);
-        })
+        .filter((g) => g.status === "Completed")
+        .sort((a, b) => (Date.parse(b.finishedAt ?? "") || lastTouched(b)) - (Date.parse(a.finishedAt ?? "") || lastTouched(a)))
         .slice(0, 7),
     [data.games]
   );
+  const backlogGames = useMemo(
+    () => data.games.filter((g) => g.status === "Backlog").sort((a, b) => lastTouched(b) - lastTouched(a)).slice(0, 7),
+    [data.games]
+  );
+  const gameRow = (list: Game[], empty: string, meta: (g: Game) => string) =>
+    list.length ? (
+      <div className="recent-row">
+        {list.map((g) => (
+          <button key={g.id} className="recent-card" onClick={() => openGame(g.id)}>
+            <div className="recent-art" style={g.cover ? { backgroundImage: `url(${g.cover})` } : undefined}>
+              {!g.cover && <Gamepad2 size={26} />}
+              {g.favorite && <Heart size={13} fill="currentColor" className="recent-heart" />}
+            </div>
+            <strong>{g.title}</strong>
+            <small>{meta(g)}</small>
+          </button>
+        ))}
+      </div>
+    ) : <p className="muted">{empty}</p>;
 
   const wishlistgames = useMemo(() => data.games.filter((g) => g.status === "Wishlist"), [data.games]);
 
@@ -307,27 +320,6 @@ export function Dashboard({
 
       <section className="section">
         <div className="section-title">
-          <div><p className="eyebrow" style={{ marginTop: "15px" }}>PICK UP WHERE YOU LEFT</p></div>
-          <button className="text-button" onClick={openLibrary}>View all <ChevronRight size={14} /></button>
-        </div>
-        {recent.length ? (
-          <div className="recent-row">
-            {recent.map((g) => (
-              <button key={g.id} className="recent-card" onClick={() => openGame(g.id)}>
-                <div className="recent-art" style={g.cover ? { backgroundImage: `url(${g.cover})` } : undefined}>
-                  {!g.cover && <Gamepad2 size={26} />}
-                  {g.favorite && <Heart size={13} fill="currentColor" className="recent-heart" />}
-                </div>
-                <strong>{g.title}</strong>
-                <small>{ago(lastTouched(g))} · {hours(g.totalSeconds)}</small>
-              </button>
-            ))}
-          </div>
-        ) : <p className="muted">Games you start will show up here.</p>}
-      </section>
-
-      <section className="section">
-        <div className="section-title">
           <div><p className="eyebrow" style={{ marginTop: "15px" }}>Wishlist</p></div>
           <button className="text-button" onClick={() => setShowWishlistAll(true)}>View all <ChevronRight size={14} /></button>
         </div>
@@ -345,6 +337,34 @@ export function Dashboard({
           </div>
         ) : <p className="muted">No games on your wishlist.</p>}
       </section>
+
+      <section className="section">
+        <div className="section-title">
+          <div><p className="eyebrow" style={{ marginTop: "15px" }}>BACKLOG</p></div>
+          <button className="text-button" onClick={openLibrary}>View all <ChevronRight size={14} /></button>
+        </div>
+        {gameRow(backlogGames, "Your backlog is empty.", (g) => g.genre || g.platform)}
+      </section>
+
+      <section className="section">
+        <div className="section-title">
+          <div><p className="eyebrow" style={{ marginTop: "15px" }}>CURRENTLY PLAYING</p></div>
+          <button className="text-button" onClick={openLibrary}>View all <ChevronRight size={14} /></button>
+        </div>
+        {gameRow(playing, "Games you start will show up here.", (g) => `${ago(lastTouched(g))} · ${hours(g.totalSeconds)}`)}
+      </section>
+
+      <section className="section">
+        <div className="section-title">
+          <div><p className="eyebrow" style={{ marginTop: "15px" }}>COMPLETED</p></div>
+          <button className="text-button" onClick={openLibrary}>View all <ChevronRight size={14} /></button>
+        </div>
+        {gameRow(completedGames, "No completed games yet.", (g) => `${g.finishedAt ? ago(Date.parse(g.finishedAt) || lastTouched(g)) : ago(lastTouched(g))} · ${hours(g.totalSeconds)}`)}
+      </section>
+
+      
+
+      
 
 
 
