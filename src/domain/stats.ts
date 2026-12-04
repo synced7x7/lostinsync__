@@ -141,12 +141,27 @@ const fade = (c: string) => {
 const grad = (c: string) => ({ type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: c }, { offset: 1, color: fade(c) }] });
 
 type S = { name: string; data: number[]; color?: string; kind?: "bar" | "line" | "area"; stack?: string; y2?: boolean };
-function cartesian(cats: string[], series: S[], o: { horizontal?: boolean; zoom?: boolean; max?: number; rotate?: number } = {}): Opt {
+function cartesian(cats: string[], series: S[], o: { horizontal?: boolean; zoom?: boolean; max?: number; rotate?: number; fullLabels?: string[] } = {}): Opt {
   const catAxis = { type: "category", data: cats, ...AX, splitLine: { show: false }, axisLabel: { ...AX.axisLabel, rotate: o.rotate ?? 0, interval: o.horizontal ? 0 : "auto" } };
   const val = { type: "value", ...AX, max: o.max };
   const lines = series.every((s) => s.kind === "line" || s.kind === "area");
+  const tooltip = o.fullLabels
+    ? {
+        trigger: "axis",
+        axisPointer: { type: lines ? "line" : "shadow", shadowStyle: { color: "rgba(164,149,255,.08)" } },
+        ...TIP,
+        formatter: (params: any) => {
+          const items = Array.isArray(params) ? params : [params];
+          if (!items.length) return "";
+          const idx = items[0].dataIndex ?? 0;
+          const title = o.fullLabels![idx] ?? items[0].axisValue ?? "";
+          const rows = items.map((p: any) => `${p.marker}${p.seriesName}&nbsp;&nbsp;<b>${p.value}</b>`).join("<br/>");
+          return `<b>${title}</b><br/>${rows}`;
+        },
+      }
+    : { trigger: "axis", axisPointer: { type: lines ? "line" : "shadow", shadowStyle: { color: "rgba(164,149,255,.08)" } }, ...TIP };
   return {
-    color: C, tooltip: { trigger: "axis", axisPointer: { type: lines ? "line" : "shadow", shadowStyle: { color: "rgba(164,149,255,.08)" } }, ...TIP },
+    color: C, tooltip,
     legend: series.length > 1 ? LEG : undefined,
     grid: { left: 6, right: 16, top: series.length > 1 ? 36 : 14, bottom: o.zoom ? 40 : 6, containLabel: true },
     xAxis: o.horizontal ? val : catAxis,
@@ -325,7 +340,11 @@ function playtime(r: R[]): Section {
   const logged = r.filter((x) => x.play !== undefined).sort((a, b) => b.play! - a.play!);
   const buckets = playtimeBuckets(logged.map((x) => x.play!));
   const most = logged[0], least = logged[logged.length - 1];
-  const bars = (rows: R[]) => cartesian(rows.map((x) => cut(x.g.title, 18)), [{ name: "Your playtime (h)", data: rows.map((x) => Math.round(x.play! * 10) / 10), color: ACCENT }], { horizontal: true });
+  const bars = (rows: R[]) => cartesian(
+    rows.map((x) => cut(x.g.title, 18)),
+    [{ name: "Your playtime (h)", data: rows.map((x) => Math.round(x.play! * 10) / 10), color: ACCENT }],
+    { horizontal: true, fullLabels: rows.map((x) => x.g.title) }
+  );
 
   const byStatus = STATUSES.map((st) => ({ name: st, value: Math.round(r.filter((x) => x.g.status === st).reduce((t, x) => t + (x.play ?? 0), 0) * 10) / 10 })).filter((d) => d.value > 0);
   const genreHours = new Map<string, number>();
@@ -337,7 +356,7 @@ function playtime(r: R[]): Section {
   const compare = cartesian(both.map((x) => cut(x.g.title, 18)), [
     { name: "Your playtime", data: both.map((x) => Math.round(x.play! * 10) / 10), color: ACCENT },
     { name: "IGDB average (estimate)", data: both.map((x) => Math.round(x.len! * 10) / 10), color: "#6b6f86" },
-  ], { horizontal: true });
+  ], { horizontal: true, fullLabels: both.map((x) => x.g.title) });
 
   return {
     tiles: [
@@ -519,6 +538,7 @@ function records(r: R[]): Section {
   const ra = [...new Set(r.filter((x) => x.rating && x.at > 0).map((x) => yr(x.at)))].map((y) => { const rs = r.filter((x) => x.rating && x.at > 0 && yr(x.at) === y); return { y, n: rs.length, v: avg(rs.map((x) => x.rating!)) }; });
   const hy = top(ra.filter((x) => x.n >= 2).length ? ra.filter((x) => x.n >= 2) : ra, (x) => x.v);
   const cy = [...Y.keys()].length ? range(Math.min(...Y.keys()), Math.max(...Y.keys())) : [], yo = cartesian(cy.map(String), [{ name: "Completed", data: cy.map((y) => Y.get(y) ?? 0), color: "#e7c56c" }]);
+  yo.grid = { ...yo.grid, top: 64 };
   yo.series[0].markPoint = { data: [{ type: "max", name: "Record" }], symbolSize: 54, itemStyle: { color: ACCENT }, label: { color: "#fff", fontWeight: 700 } };
   const vals = cy.flatMap((y, yi) => MONTHS.map((_, m) => [m, yi, count(D.filter((x) => yr(x.f!) === y), (x) => new Date(x.f!).getUTCMonth()).get(m) ?? 0]));
   return {
