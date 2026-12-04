@@ -26,6 +26,226 @@ const hours = (s: number) => (s >= 3600 ? `${Math.round(s / 3600)}h` : `${Math.f
 
 const pad = (n: number) => String(n).padStart(3, "0");
 
+type ShiftFeature = { name: string; kind: "genre" | "theme" | "perspective"; after: number; prior?: number };
+type TasteShift = { game: Game; score: number; features: ShiftFeature[]; beforeTotal: number; afterTotal: number; followed: Game[]; scope: "all" | "recent" };
+
+const playedAt = (g: Game) => Date.parse(g.finishedAt ?? "") || Date.parse(g.startedAt ?? "") || 0;
+
+const featuresOf = (g: Game) => {
+  const seen = new Set<string>();
+  const out: { key: string; name: string; kind: ShiftFeature["kind"] }[] = [];
+  const add = (names: string[] | undefined, kind: ShiftFeature["kind"]) =>
+    names?.forEach((n) => {
+      const name = n.trim(), key = `${kind}:${name.toLowerCase()}`;
+      if (name && !seen.has(key)) { seen.add(key); out.push({ key, name, kind }); }
+    });
+  add(g.genres?.length ? g.genres : g.genre ? [g.genre] : [], "genre");
+  add(g.themes, "theme");
+  add(g.playerPerspectives, "perspective");
+  return out;
+};
+
+const MIN_BEFORE = 4, WINDOW = 10, MIN_HITS = 2, MIN_SHARE = 0.3;
+const RECENT_YEARS = 2, RECENT_MS = RECENT_YEARS * 365.25 * DAY;
+// A feature counts as "rare" in the recent past when it showed up in at most two games
+// or no more than 10% of them — enough to call the later run of games a real change.
+const RARE_COUNT = 2, RARE_SHARE = 0.1;
+
+/** A game "changed your taste" if it was the FIRST in your history with a genre/theme/perspective
+ *  that then kept showing up in the games you played after it. */
+function computeTasteShifts(games: Game[], limit = 3): TasteShift[] {
+  const seq = games
+    .filter((g) => (g.status === "Completed" || g.status === "Playing") && playedAt(g) > 0)
+    .sort((a, b) => playedAt(a) - playedAt(b) || a.id.localeCompare(b.id));
+  const feats = seq.map(featuresOf);
+  const keys = feats.map((f) => new Set(f.map((x) => x.key)));
+  const out: TasteShift[] = [];
+  for (let i = MIN_BEFORE; i < seq.length - MIN_HITS; i++) {
+    const hi = Math.min(seq.length, i + 1 + WINDOW);
+    const afterTotal = hi - i - 1;
+    const found: ShiftFeature[] = [];
+    const followed = new Set<number>();
+    for (const f of feats[i]) {
+      let before = 0;
+      for (let j = 0; j < i; j++) if (keys[j].has(f.key)) before++;
+      if (before) continue; // not new to you
+      const hits: number[] = [];
+      for (let j = i + 1; j < hi; j++) if (keys[j].has(f.key)) hits.push(j);
+      const share = hits.length / afterTotal;
+      if (hits.length < MIN_HITS || share < MIN_SHARE) continue; // didn't stick
+      found.push({ name: f.name, kind: f.kind, after: share });
+      hits.forEach((j) => followed.add(j));
+    }
+    if (!found.length) continue;
+    const g = seq[i];
+    const boost =
+      1 +
+      Math.min(Math.max(((g.rating ?? 0) - 5) / 10, 0), 0.5) +
+      (g.favorite ? 0.15 : 0) +
+      (g.totalSeconds >= 36000 ? 0.1 : 0);
+    out.push({
+      game: g,
+      score: found.reduce((s, f) => s + f.after, 0) * boost,
+      features: found.sort((a, b) => b.after - a.after).slice(0, 3),
+      beforeTotal: i,
+      afterTotal,
+      followed: [...followed].sort((a, b) => a - b).slice(0, 5).map((j) => seq[j]),
+      scope: "all",
+    });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+/** Recent shifts compare a game against the previous two years, not all of history.
+ *  A game qualifies when a genre/theme/perspective had barely appeared in the run-up
+ *  to it, then started showing up again and again in the games that followed. */
+function computeRecentTasteShifts(games: Game[], exclude: Set<string>, limit = 3): TasteShift[] {
+  const seq = games
+    .filter((g) => (g.status === "Completed" || g.status === "Playing") && playedAt(g) > 0)
+    .sort((a, b) => playedAt(a) - playedAt(b) || a.id.localeCompare(b.id));
+  const feats = seq.map(featuresOf);
+  const keys = feats.map((f) => new Set(f.map((x) => x.key)));
+  const cutoff = Date.now() - RECENT_MS;
+  const out: TasteShift[] = [];
+  for (let i = MIN_BEFORE; i < seq.length - MIN_HITS; i++) {
+    const t = playedAt(seq[i]);
+    if (t < cutoff || exclude.has(seq[i].id)) continue;
+    // Only the games played in the two years before this one count as "recent history".
+    const windowStart = t - RECENT_MS;
+    const prior: number[] = [];
+    for (let j = 0; j < i; j++) if (playedAt(seq[j]) >= windowStart) prior.push(j);
+    if (prior.length < MIN_BEFORE) continue;
+    const hi = Math.min(seq.length, i + 1 + WINDOW);
+    const afterTotal = hi - i - 1;
+    if (afterTotal < MIN_HITS) continue;
+    const found: ShiftFeature[] = [];
+    const followed = new Set<number>();
+    for (const f of feats[i]) {
+      let priorCount = 0;
+      for (const j of prior) if (keys[j].has(f.key)) priorCount++;
+      const priorShare = priorCount / prior.length;
+      if (priorCount > RARE_COUNT && priorShare > RARE_SHARE) continue; // already common recently
+      const hits: number[] = [];
+      for (let j = i + 1; j < hi; j++) if (keys[j].has(f.key)) hits.push(j);
+      const share = hits.length / afterTotal;
+      if (hits.length < MIN_HITS || share < MIN_SHARE) continue; // didn't stick
+      found.push({ name: f.name, kind: f.kind, after: share, prior: priorCount });
+      hits.forEach((j) => followed.add(j));
+    }
+    if (!found.length) continue;
+    const g = seq[i];
+    const boost =
+      1 +
+      Math.min(Math.max(((g.rating ?? 0) - 5) / 10, 0), 0.5) +
+      (g.favorite ? 0.15 : 0) +
+      (g.totalSeconds >= 36000 ? 0.1 : 0);
+    out.push({
+      game: g,
+      score: found.reduce((s, f) => s + f.after, 0) * boost,
+      features: found.sort((a, b) => b.after - a.after).slice(0, 3),
+      beforeTotal: prior.length,
+      afterTotal,
+      followed: [...followed].sort((a, b) => a - b).slice(0, 5).map((j) => seq[j]),
+      scope: "recent",
+    });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+const joinList = (a: string[]) => (a.length < 2 ? a[0] ?? "" : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
+
+const shiftInfo = (s: TasteShift) => {
+  const g = s.game, top = s.features[0];
+  const names = s.features.map((f) => f.name);
+  const k = Math.round(top.after * s.afterTotal);
+  const extras = [
+    g.rating ? `you rated it ${g.rating}/10` : "",
+    g.favorite ? "you marked it as a favorite" : "",
+    g.totalSeconds >= 3600 ? `you logged ${hours(g.totalSeconds)}` : "",
+  ].filter(Boolean);
+  return {
+    names,
+    scope: s.scope,
+    reason:
+      s.scope === "recent"
+        ? `In the two years before it, ${joinList(names)} had barely shown up across ${s.beforeTotal} games. ${g.title} is where it clicked, and ${k} of your next ${s.afterTotal} games carried ${top.name} too.`
+        : `None of your ${s.beforeTotal} earlier games had ${joinList(names)}. ${g.title} was your first, and ${k} of your next ${s.afterTotal} games had ${top.name} too.`,
+    stuck: extras.length ? `It clearly stuck with you: ${joinList(extras)}.` : "",
+    then: s.followed.map((x) => x.title),
+    when: new Date(playedAt(g)).toLocaleDateString(undefined, { month: "short", year: "numeric" }),
+  };
+};
+
+function GameEvidence({ label, games }: { label: string; games: string[] }) {
+  if (!games.length) return null;
+  return (
+    <div className="next-game-because next-game-evidence">
+      <span className="next-game-evidence-label">{label}</span>
+      <div className="next-game-evidence-games">
+        {games.map((game, index) => <strong className="next-game-evidence-game" key={`${game}-${index}`}>{game}</strong>)}
+      </div>
+    </div>
+  );
+}
+
+function TasteShowcase({ shifts, label, openGame }: { shifts: TasteShift[]; label: string; openGame: (id: string) => void }) {
+  if (!shifts.length) return null;
+  const [top, ...rest] = shifts;
+  const t = shiftInfo(top);
+  return (
+    <div className="taste-group">
+      <div className="taste-group-head">
+        <span className="taste-group-label">{label}</span>
+        <span className="taste-group-count">{String(shifts.length).padStart(2, "0")}</span>
+      </div>
+      <div className="next-game">
+        <button className="next-game-hero next-game-hero--featured glass" onClick={() => openGame(top.game.id)}>
+          <div className="next-game-cover" style={top.game.cover ? { backgroundImage: `url(${top.game.cover})` } : undefined}>
+            {!top.game.cover && <Gamepad2 size={34} />}
+          </div>
+          <div className="next-game-body">
+            <span className="next-game-kicker">{t.scope === "recent" ? "Biggest recent shift" : "Biggest shift"} · {t.when}</span>
+            <h3>{top.game.title}</h3>
+            <p className="next-game-reason">Opened the door to {joinList(t.names)}.</p>
+            <p className="next-game-reason">{t.reason}</p>
+            {t.stuck && <p className="next-game-because">{t.stuck}</p>}
+            <GameEvidence label="Then you played" games={t.then} />
+            <div className="next-game-meta">
+              {t.names.map((n) => <span key={n} className="pill">{n}</span>)}
+            </div>
+          </div>
+        </button>
+        {rest.length > 0 && (
+          <>
+            <div className="taste-alts-head">
+              <span>More shifts</span>
+              <span className="taste-hint">Hover for why</span>
+            </div>
+            <div className="next-game-alts">
+              {rest.map((s) => {
+                const g = s.game, i = shiftInfo(s);
+                return (
+                  <button key={g.id} className="next-game-alt glass" onClick={() => openGame(g.id)}>
+                    <div className="next-game-alt-art" style={g.cover ? { backgroundImage: `url(${g.cover})` } : undefined}>{!g.cover && <Gamepad2 size={18} />}</div>
+                    <div className="next-game-alt-copy">
+                      <strong>{g.title}</strong>
+                      <small>Opened the door to {joinList(i.names)}</small>
+                    </div>
+                    <div className="next-game-alt-because" role="tooltip">
+                      <span>Why this game · {i.when}</span>
+                      <strong>{i.reason} {i.stuck}</strong>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // x position (%), dot y (px), card height (px) for the five slots
 const SLOTS = [
   { x: 10, y: 390, h: 180 },
@@ -180,6 +400,18 @@ export function Dashboard({
     return () => { stale = true; };
   }, []);
 
+  const allTimeAll = useMemo(() => computeTasteShifts(data.games, 50), [data.games]);
+  const allTimeShifts = useMemo(() => allTimeAll.slice(0, 3), [allTimeAll]);
+  const recentShifts = useMemo(
+    () => computeRecentTasteShifts(
+      data.games,
+      new Set(allTimeAll.map((s) => s.game.id)),
+      Math.max(3, 6 - allTimeShifts.length)
+    ),
+    [data.games, allTimeAll, allTimeShifts.length]
+  );
+  const shiftTotal = allTimeShifts.length + recentShifts.length;
+
 
   return (
     <>
@@ -260,8 +492,8 @@ export function Dashboard({
 
       {hasTauriDesktop && (
         <section className="section next-game-section">
-          <div className="section-title">
-            <div><p className="eyebrow" style={{ marginTop: "15px" }}>FIND MY NEXT GAME</p></div>
+          <div className="section-title overview-section-heading">
+            <div><p className="eyebrow">FIND MY NEXT GAME</p></div>
           </div>
           {recsLoading && !recs.length ? (
             <p className="muted">Analyzing your play history…</p>
@@ -272,7 +504,7 @@ export function Dashboard({
             const because = best.similarPlayedGames.map((id) => byId.get(id)?.title).filter(Boolean) as string[];
             return (
               <div className="next-game">
-                <button className="next-game-hero glass" onClick={() => openGame(bestGame.id)}>
+                <button className="next-game-hero next-game-hero--featured glass" onClick={() => openGame(bestGame.id)}>
                   <div className="next-game-cover" style={bestGame.cover ? { backgroundImage: `url(${bestGame.cover})` } : undefined}>
                     {!bestGame.cover && <Gamepad2 size={34} />}
                   </div>
@@ -281,7 +513,7 @@ export function Dashboard({
                     <h3>{bestGame.title}</h3>
                     <div className="next-game-score"><strong>{Math.round(best.score * 100)}%</strong><span>Taste match</span></div>
                     <p className="next-game-reason">{best.reasons[0] ?? "A strong match from your backlog."}</p>
-                    {because.length > 0 && <p className="next-game-because">Because you enjoyed {because.join(", ")}.</p>}
+                    <GameEvidence label="Because you enjoyed" games={because} />
                     <div className="next-game-meta">
                       {(bestGame.genres?.length ? bestGame.genres : bestGame.genre ? [bestGame.genre] : []).slice(0, 3).map((g) => <span key={g} className="pill">{g}</span>)}
                     </div>
@@ -319,9 +551,35 @@ export function Dashboard({
         </section>
       )}
 
+      <section className="section taste-section">
+        <div className="section-title overview-section-heading">
+          <div><p className="eyebrow">GAMES THAT CHANGED YOUR TASTE</p></div>
+          {shiftTotal > 0 && (
+            <span className="taste-count"><strong>{String(shiftTotal).padStart(2, "0")}</strong> shifts</span>
+          )}
+        </div>
+        {shiftTotal > 0 ? (
+          <>
+            <TasteShowcase shifts={allTimeShifts} label="All time" openGame={openGame} />
+            <TasteShowcase shifts={recentShifts} label="Recent · last 2 years" openGame={openGame} />
+          </>
+        ) : (
+          <p className="muted">
+            Not enough history yet. Complete or play at least 7 games with dates and IGDB genres, and a game that opened up a new
+            taste for you will show up here.
+          </p>
+        )}
+        {shiftTotal > 0 && (
+          <p className="muted taste-note">
+            All-time shifts are the first game to bring a genre, theme or perspective into your whole history. Recent shifts compare
+            a game only with the last two years, then keep the ones whose new interest showed up in at least 30% of the next 10 games.
+          </p>
+        )}
+      </section>
+
       <section className="section">
-        <div className="section-title">
-          <div><p className="eyebrow" style={{ marginTop: "15px" }}>Wishlist</p></div>
+        <div className="section-title overview-section-heading">
+          <div><p className="eyebrow">Wishlist</p></div>
           <div className="section-actions">
             <button className="text-button" onClick={() => setPicker(wishlistgames)}><Dices size={14} /> Random</button>
             <button className="text-button" onClick={() => openLibrary("Wishlist")}>View all <ChevronRight size={14} /></button>
@@ -343,8 +601,8 @@ export function Dashboard({
       </section>
 
       <section className="section">
-        <div className="section-title">
-          <div><p className="eyebrow" style={{ marginTop: "15px" }}>BACKLOG</p></div>
+        <div className="section-title overview-section-heading">
+          <div><p className="eyebrow">BACKLOG</p></div>
           <div className="section-actions">
             <button className="text-button" onClick={() => setPicker(data.games.filter((g) => g.status === "Backlog"))}><Dices size={14} /> Random</button>
             <button className="text-button" onClick={() => openLibrary("Backlog")}>View all <ChevronRight size={14} /></button>
@@ -354,16 +612,16 @@ export function Dashboard({
       </section>
 
       <section className="section">
-        <div className="section-title">
-          <div><p className="eyebrow" style={{ marginTop: "15px" }}>CURRENTLY PLAYING</p></div>
+        <div className="section-title overview-section-heading">
+          <div><p className="eyebrow">CURRENTLY PLAYING</p></div>
           <button className="text-button" onClick={() => openLibrary("Playing")}>View all <ChevronRight size={14} /></button>
         </div>
         {gameRow(playing, "Games you start will show up here.", (g) => `${ago(lastTouched(g))} · ${hours(g.totalSeconds)}`)}
       </section>
 
       <section className="section">
-        <div className="section-title">
-          <div><p className="eyebrow" style={{ marginTop: "15px" }}>COMPLETED</p></div>
+        <div className="section-title overview-section-heading">
+          <div><p className="eyebrow">COMPLETED</p></div>
           <button className="text-button" onClick={() => openLibrary("Completed")}>View all <ChevronRight size={14} /></button>
         </div>
         {gameRow(completedGames, "No completed games yet.", (g) => `${g.finishedAt ? ago(Date.parse(g.finishedAt) || lastTouched(g)) : ago(lastTouched(g))} · ${hours(g.totalSeconds)}`)}

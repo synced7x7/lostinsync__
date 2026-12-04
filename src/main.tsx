@@ -66,6 +66,7 @@ import { CollectionActions, ProfileSection } from "./features/overview";
 import { SettingsView } from "./features/settings";
 import { AboutView } from "./features/about";
 import { TrophiesView } from "./features/trophies";
+import { MemoriesView } from "./features/memories";
 import { DiscoverView } from "./features/discover";
 import { DiscoverGameDetails } from "./features/discover";
 import { igdbDetailsCached, igdbExternalGamesCached, type IgdbExternalGame, type IgdbGame } from "./data/igdb";
@@ -265,6 +266,7 @@ function App() {
         />
       )}{" "}
       {view === "trophies" && <TrophiesView data={data} />}{" "}
+      {view === "memories" && <MemoriesView games={data.games} openGame={openGame} />}{" "}
       {view === "stats" && <Suspense fallback={null}><StatsView data={data} /></Suspense>}
       {view === "details" && routeDiscoverId && (
         <DiscoverGameDetails
