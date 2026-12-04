@@ -3,7 +3,7 @@ import { ChevronLeft, Compass, Search, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Header } from "../components/shared";
 import { igdbDetailsCached, igdbDiscoverFeedCached, igdbImagesCached, igdbSearch, type IgdbCreds, type IgdbDiscoverGame, type IgdbFeed, type IgdbGame, type IgdbHit, type IgdbDebugImage, type TasteProfile } from "../data/igdb";
-import { igdbSemanticSearch, semanticQuery } from "../data/semantic-search";
+import { igdbSemanticSearch, semanticQuery, type SemanticModelProgress } from "../data/semantic-search";
 import { formatCount, type AppData, type Game } from "../domain/game";
 import "./discover.css";
 
@@ -98,6 +98,7 @@ export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: 
   const setSearch = (value: string) => { discoverSession.search = value; setSearchState(value); };
   const setSearchResults = (results: IgdbHit[]) => { discoverSession.results = results; setResultsState(results); };
   const [searching, setSearching] = useState(false);
+  const [modelProgress, setModelProgress] = useState<SemanticModelProgress | null>(null);
   const [error, setError] = useState("");
   const taste = useMemo(() => buildTaste(data.games), [data.games]);
 
@@ -130,13 +131,16 @@ export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: 
   const runSearch = async () => {
     if (!search.trim()) return;
     setSearching(true);
+    setModelProgress(null);
     try {
       setError("");
       const query = semanticQuery(search);
-      setSearchResults(query === null ? await igdbSearch(search, credentials) : await igdbSemanticSearch(query, credentials));
+      setSearchResults(query === null
+        ? await igdbSearch(search, credentials)
+        : await igdbSemanticSearch(query, credentials, setModelProgress));
     }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Search failed."); }
-    finally { setSearching(false); }
+    finally { setSearching(false); setModelProgress(null); }
   };
   const openGame = (id: number) => {
     saveScroll();
@@ -157,7 +161,7 @@ export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: 
     <div className="discover-page">
       
         <DiscoverSearch
-          value={search} onChange={setSearch} onSubmit={() => void runSearch()} busy={searching} results={searchResults}
+          value={search} onChange={setSearch} onSubmit={() => void runSearch()} busy={searching} results={searchResults} modelProgress={modelProgress}
           onPick={(game) => { seedGame(game); prefetchGame(game.id); openGame(game.id); }}
         />
    
@@ -251,9 +255,9 @@ function AnticipatedHero({ games, openGame, onViewAll }: { games?: IgdbDiscoverG
   );
 }
 
-function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick }: {
+function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, modelProgress }: {
   value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean;
-  results: IgdbHit[]; onPick: (game: IgdbHit) => void;
+  results: IgdbHit[]; onPick: (game: IgdbHit) => void; modelProgress: SemanticModelProgress | null;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -292,6 +296,19 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick }: {
       {open && (results.length > 0 || value.startsWith("@ ")) && (
         <div className="dsearch-pop">
           {value.startsWith("@ ") && <p className="dsearch-hint">Semantic matches are embedded on this device. The model downloads on first use.</p>}
+          {modelProgress && (
+            <div
+              className="semantic-model-progress" role="status"
+              aria-label={modelProgress.phase === "download" ? "Downloading the local semantic search model" : "Indexing game descriptions"}
+            >
+              <span>
+                {modelProgress.phase === "download"
+                  ? `Downloading local semantic model${modelProgress.percent === null ? "…" : ` · ${Math.round(modelProgress.percent)}%`}`
+                  : `Indexing games ${modelProgress.completed}/${modelProgress.total} · ${modelProgress.percent}%`}
+              </span>
+              <progress max={100} value={modelProgress.percent ?? undefined} />
+            </div>
+          )}
           {results.map((game, i) => (
             <button
               key={game.id} className="dsearch-item" style={{ animationDelay: `${Math.min(i, 8) * 28}ms` }}

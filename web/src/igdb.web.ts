@@ -114,8 +114,8 @@ export async function igdbSemanticCandidates(c: IgdbCreds): Promise<IgdbSemantic
   const fields = "name,summary,storyline,first_release_date,game_type.type,genres.name,themes.name,player_perspectives.name,platforms.name,total_rating,total_rating_count,cover.image_id,involved_companies.developer,involved_companies.company.name";
   const recentAfter = Math.floor(Date.now() / 1000) - 5 * 365 * 24 * 60 * 60;
   const [rated, recent] = await Promise.all([
-    post("games", `fields ${fields}; where version_parent = null & game_type = 0 & total_rating_count >= 5; sort total_rating desc; limit 160;`, c),
-    post("games", `fields ${fields}; where version_parent = null & game_type = 0 & first_release_date > ${recentAfter}; sort first_release_date desc; limit 120;`, c),
+    post("games", `fields ${fields}; where version_parent = null & game_type = 0 & total_rating_count >= 5; sort total_rating desc; limit 48;`, c),
+    post("games", `fields ${fields}; where version_parent = null & game_type = 0 & first_release_date > ${recentAfter}; sort first_release_date desc; limit 32;`, c),
   ]);
   const unique = new Map<number, IgdbSemanticCandidate>();
   for (const g of [...rows(rated), ...rows(recent)]) {

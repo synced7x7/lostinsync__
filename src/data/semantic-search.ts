@@ -2,13 +2,27 @@ import type { IgdbCreds, IgdbHit, IgdbSemanticCandidate } from "./igdb";
 import { igdbSearch, igdbSemanticCandidatesCached } from "./igdb";
 
 const MODEL = "Xenova/all-MiniLM-L6-v2";
-const BATCH_SIZE = 24;
+const BATCH_SIZE = 8;
 const MAX_RESULTS = 8;
+
+export type SemanticModelProgress = {
+  phase: "download" | "indexing";
+  percent: number | null;
+  file?: string;
+  completed?: number;
+  total?: number;
+};
+type ProgressListener = (progress: SemanticModelProgress | null) => void;
 
 type Extractor = Awaited<ReturnType<typeof createExtractor>>;
 let extractorPromise: Promise<Extractor> | undefined;
 const candidateEmbeddings = new Map<number, Float32Array>();
-const candidateEmbeddingPromises = new Map<number, Promise<Float32Array>>();
+const progressListeners = new Set<ProgressListener>();
+let indexingPromise: Promise<void> | undefined;
+
+function publishModelProgress(progress: SemanticModelProgress | null) {
+  for (const listener of progressListeners) listener(progress);
+}
 
 function cacheCandidateEmbedding(id: number, embedding: Float32Array) {
   candidateEmbeddings.delete(id);
@@ -18,10 +32,19 @@ function cacheCandidateEmbedding(id: number, embedding: Float32Array) {
 
 async function createExtractor() {
   const { pipeline } = await import("@huggingface/transformers");
-  return pipeline("feature-extraction", MODEL, { dtype: "q8" });
+  return pipeline("feature-extraction", MODEL, {
+    dtype: "q8",
+    progress_callback: (progress) => {
+      if (progress.status === "download") publishModelProgress({ phase: "download", percent: null, file: progress.file });
+      else if (progress.status === "progress_total") publishModelProgress({ phase: "download", percent: progress.progress });
+      else if (progress.status === "progress") publishModelProgress({ phase: "download", percent: progress.progress, file: progress.file });
+      else if (progress.status === "ready") publishModelProgress(null);
+    },
+  });
 }
 
-async function getExtractor() {
+async function getExtractor(onModelProgress?: ProgressListener) {
+  if (onModelProgress) progressListeners.add(onModelProgress);
   if (!extractorPromise) {
     const pending = createExtractor();
     extractorPromise = pending;
@@ -29,11 +52,15 @@ async function getExtractor() {
       if (extractorPromise === pending) extractorPromise = undefined;
     });
   }
-  return extractorPromise;
+  try {
+    return await extractorPromise;
+  } finally {
+    if (onModelProgress) progressListeners.delete(onModelProgress);
+  }
 }
 
-async function embed(texts: string[]): Promise<Float32Array[]> {
-  const extractor = await getExtractor();
+async function embed(texts: string[], onModelProgress?: ProgressListener): Promise<Float32Array[]> {
+  const extractor = await getExtractor(onModelProgress);
   const output = await extractor(texts, { pooling: "mean", normalize: true });
   return output.tolist().map((row) => Float32Array.from(row as number[]));
 }
@@ -44,35 +71,35 @@ function candidateText(game: IgdbSemanticCandidate) {
     game.genres.join(", "),
     game.themes.join(", "),
     game.playerPerspectives.join(", "),
-    game.summary,
-    game.storyline,
+    game.summary?.slice(0, 360),
+    game.storyline?.slice(0, 240),
     game.platforms.join(", "),
     game.developer,
-  ].filter(Boolean).join(". ").slice(0, 1800);
+  ].filter(Boolean).join(". ").slice(0, 900);
 }
 
-async function cacheCandidateEmbeddings(games: IgdbSemanticCandidate[]) {
-  const missing = games.filter((game) => !candidateEmbeddings.has(game.id) && !candidateEmbeddingPromises.has(game.id));
-  for (let start = 0; start < missing.length; start += BATCH_SIZE) {
-    const batch = missing.slice(start, start + BATCH_SIZE);
-    const pending = embed(batch.map(candidateText));
-    batch.forEach((game, index) => {
-      const vector = pending.then((vectors) => vectors[index]);
-      candidateEmbeddingPromises.set(game.id, vector);
-      void vector.then(
-        (embedding) => {
-          cacheCandidateEmbedding(game.id, embedding);
-          if (candidateEmbeddingPromises.get(game.id) === vector) candidateEmbeddingPromises.delete(game.id);
-        },
-        () => { if (candidateEmbeddingPromises.get(game.id) === vector) candidateEmbeddingPromises.delete(game.id); },
-      );
-    });
+async function cacheCandidateEmbeddings(games: IgdbSemanticCandidate[], onModelProgress?: ProgressListener) {
+  while (indexingPromise) await indexingPromise;
+  const pending = (async () => {
+    let completed = games.filter((game) => candidateEmbeddings.has(game.id)).length;
+    const missing = games.filter((game) => !candidateEmbeddings.has(game.id));
+    if (!missing.length) return;
+    onModelProgress?.({ phase: "indexing", percent: Math.round(completed / games.length * 100), completed, total: games.length });
+    for (let start = 0; start < missing.length; start += BATCH_SIZE) {
+      const batch = missing.slice(start, start + BATCH_SIZE);
+      const vectors = await embed(batch.map(candidateText), onModelProgress);
+      batch.forEach((game, index) => cacheCandidateEmbedding(game.id, vectors[index]));
+      completed += batch.length;
+      onModelProgress?.({ phase: "indexing", percent: Math.round(completed / games.length * 100), completed, total: games.length });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  })();
+  indexingPromise = pending;
+  try {
+    await pending;
+  } finally {
+    if (indexingPromise === pending) indexingPromise = undefined;
   }
-  await Promise.all(games.map(async (game) => {
-    if (candidateEmbeddings.has(game.id)) return;
-    const vector = await candidateEmbeddingPromises.get(game.id);
-    if (vector) cacheCandidateEmbedding(game.id, vector);
-  }));
 }
 
 export function semanticQuery(value: string): string | null {
@@ -109,7 +136,11 @@ export function rankSemanticCandidates(
     }));
 }
 
-export async function igdbSemanticSearch(query: string, credentials: IgdbCreds): Promise<IgdbHit[]> {
+export async function igdbSemanticSearch(
+  query: string,
+  credentials: IgdbCreds,
+  onModelProgress?: ProgressListener,
+): Promise<IgdbHit[]> {
   const cleanQuery = query.trim();
   if (cleanQuery.length < 2) return [];
 
@@ -127,8 +158,7 @@ export async function igdbSemanticSearch(query: string, credentials: IgdbCreds):
   }
 
   const games = [...candidates.values()];
-  await cacheCandidateEmbeddings(games);
-
-  const [queryEmbedding] = await embed([cleanQuery]);
+  const [queryEmbedding] = await embed([cleanQuery], onModelProgress);
+  await cacheCandidateEmbeddings(games, onModelProgress);
   return rankSemanticCandidates(games, queryEmbedding, candidateEmbeddings);
 }

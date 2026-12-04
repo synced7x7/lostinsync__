@@ -637,8 +637,8 @@ async fn igdb_semantic_candidates(
         .as_secs() as i64 - 5 * 365 * 24 * 60 * 60;
     let fields = "name,summary,storyline,first_release_date,game_type.type,genres.name,themes.name,player_perspectives.name,platforms.name,total_rating,total_rating_count,cover.image_id,involved_companies.developer,involved_companies.company.name";
     let queries = [
-        format!("fields {fields}; where version_parent = null & game_type = 0 & total_rating_count >= 5; sort total_rating desc; limit 160;"),
-        format!("fields {fields}; where version_parent = null & game_type = 0 & first_release_date > {recent_after}; sort first_release_date desc; limit 120;"),
+        format!("fields {fields}; where version_parent = null & game_type = 0 & total_rating_count >= 5; sort total_rating desc; limit 48;"),
+        format!("fields {fields}; where version_parent = null & game_type = 0 & first_release_date > {recent_after}; sort first_release_date desc; limit 32;"),
     ];
     let mut seen = HashSet::new();
     let mut candidates = Vec::new();
