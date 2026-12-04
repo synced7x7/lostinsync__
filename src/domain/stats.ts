@@ -319,6 +319,12 @@ function activity(r: R[]): Section {
   const cd = [...cal].filter(([k]) => k.startsWith(String(cy)));
   const pk = (m: Map<number, number>, l: (k: number) => string) => { const p = peak(m); return p ? { v: `${p[1]} games`, s: l(p[0]) } : { v: dash, s: "No data yet" }; };
   const pw = pk(W, (k) => `week of ${iso((k * 7 - 3) * DAY)}`), pm = pk(M, moLabel), py = pk(Y, String);
+  const journeyRanked = [...sp].sort((a, b) => b.days! - a.days!);
+  const journeyBars = (rows: R[]) => cartesian(
+    rows.map((x) => cut(x.g.title, 18)),
+    [{ name: "Journey (days)", data: rows.map((x) => x.days!), color: ACCENT }],
+    { horizontal: true, fullLabels: rows.map((x) => x.g.title) }
+  );
   return {
     tiles: [
       T("Longest journey", hi ? `${hi.days} days` : dash, hi?.g.title ?? "Needs start & finish dates", "rose"), T("Average journey", dv.length ? `${f1(avg(dv))} days` : dash, "start → finish, completed games", "violet"), T("Shortest journey", lo ? `${lo.days} days` : dash, lo?.g.title ?? "", "green"),
@@ -330,6 +336,7 @@ function activity(r: R[]): Section {
     charts: [
       { id: "dist", title: "Completion journey distribution", note: "How long games take you from first start to final finish.", option: cartesian(B.map((b) => b[0]), [{ name: "Games", data: B.map(([, a, b]) => dv.filter((v) => v >= a && v < b).length) }]) },
       { id: "calendar", title: `Activity calendar · ${cy}`, note: "Each square is a day you started or finished a game.", option: { tooltip: { ...TIP, formatter: (p: any) => `${p.data[0]}: ${p.data[1]} event(s)` }, visualMap: { ...GLASS_VM, min: 0, max: Math.max(1, ...cd.map((d) => d[1])) }, calendar: { range: String(cy), top: 35, left: 49, right: 10, cellSize: ["auto", 28], itemStyle: { color: "transparent", borderColor: "rgba(255,255,255,.06)", borderWidth: 1 }, splitLine: { show: false }, yearLabel: { color: MUTED }, monthLabel: { color: MUTED }, dayLabel: { color: MUTED, firstDay: 1 } }, series: [{ type: "heatmap", coordinateSystem: "calendar", data: cd }] }, height: 300 },
+      { id: "journey-rank", title: "Longest & shortest journeys", note: "Days between starting date and completion date for finished games.", height: 360, tabs: [{ label: "Longest 10", option: journeyBars(journeyRanked.slice(0, 10)) }, { label: "Shortest 10", option: journeyBars([...journeyRanked].reverse().slice(0, 10)) }] },
       { id: "timeline", title: "Starts vs completions", note: "Month-by-month rhythm. Drag the slider to zoom.", wide: true, option: cartesian(ks.map(moLabel), [{ name: "Started", kind: "area", data: ks.map((k) => sm.get(k) ?? 0) }, { name: "Completed", kind: "area", data: ks.map((k) => fm.get(k) ?? 0) }], { zoom: true }) },
     ],
   };
@@ -445,7 +452,6 @@ function franchises(r: R[]): Section {
     ],
     charts: [
       { id: "size", title: "Top franchises", option: stackedCollection(a, 10), height: 340 },
-      { id: "rate", title: "Completion by franchise", note: "Share of your owned games in each series that you've finished.", option: cartesian(cr.map((x) => cut(x.name)), [{ name: "% completed", data: cr.map((x) => Math.round((x.done / x.n) * 100)), color: "#7bd88f" }], { horizontal: true, max: 100 }), height: 340 },
       { id: "avg", title: "Average completion time per franchise", note: "Average days from start to finish.", wide: true, option: cartesian(avgD.map((x) => cut(x.name, 16)), [{ name: "Days", data: avgD.map((x) => Math.round(x.avgDays * 10) / 10) }], { rotate: 15 }) },
     ],
   };
