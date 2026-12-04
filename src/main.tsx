@@ -1,6 +1,7 @@
 import React, { StrictMode, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, lazy, Suspense, memo } from "react";
 import { librarySession, libraryDefaults, prefsToSettings, SORT_OPTIONS, type LibraryPrefs, type LibrarySource } from "./domain/library-session";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -881,6 +882,12 @@ function Details({
 }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setConfirmDelete(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmDelete]);
   const [expanded, setExpanded] = useState(false);
   const descRef = useRef<HTMLParagraphElement>(null);
   const [canExpand, setCanExpand] = useState(false);
@@ -934,15 +941,21 @@ function Details({
           <button title={game.favorite ? "Unfavorite" : "Favorite"} className={game.favorite ? "fav on" : "fav"} onClick={() => saveGame({ ...game, favorite: !game.favorite })}>
             <Heart size={16} fill={game.favorite ? "currentColor" : "none"} /><span>Favorite</span>
           </button>
-          {!preview && (confirmDelete ? (
-            <span className="del-confirm">
-              <span>Delete this game?</span>
-              <button className="del" onClick={() => deleteGame(game)}><Trash2 size={16} /><span>Yes, delete</span></button>
-              <button className="button soft" onClick={() => setConfirmDelete(false)}>Cancel</button>
-            </span>
-          ) : (
-            <button title="Delete game" className="del" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /><span>Delete</span></button>
-          ))}
+          {!preview && <button title="Delete game" className="del" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /><span>Delete</span></button>}
+          {confirmDelete && createPortal(
+            <div className="confirm-backdrop" onClick={() => setConfirmDelete(false)}>
+              <div className="confirm-card glass" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" onClick={(e) => e.stopPropagation()}>
+                <div className="confirm-icon"><Trash2 size={22} /></div>
+                <h3 id="confirm-title">Delete “{game.title}”?</h3>
+                <p>This removes the game from your library and deletes any custom covers and media you added. This can’t be undone.</p>
+                <div className="confirm-actions">
+                  <button autoFocus className="button soft" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                  <button className="button stop" onClick={() => deleteGame(game)}><Trash2 size={15} /> Delete game</button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
           {!preview && <CollectionActions data={data} update={update} game={game} igdbId={game.igdbId} cover={game.cover} />}        </div>
         <div className="detail-art" style={game.cover ? { backgroundImage: `linear-gradient(145deg, rgba(68,51,113,.35), rgba(38,113,123,.35)), url(${game.cover})` } : undefined}>
           {!game.cover && <Gamepad2 size={60} />}

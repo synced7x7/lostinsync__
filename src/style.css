@@ -2795,7 +2795,16 @@ nav {
     background: rgba(240, 138, 181, .14)
 }
 
-.del-confirm { display: inline-flex; align-items: center; gap: 8px; font-size: 13px }
+.confirm-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, .55); backdrop-filter: blur(6px); animation: confirm-fade .18s ease-out }
+.confirm-card { width: min(420px, 100%); padding: 28px 26px 22px; text-align: center; border-radius: 22px; animation: confirm-pop .22s cubic-bezier(.2, .9, .3, 1.2) }
+.confirm-icon { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 14px; color: var(--rose); background: color-mix(in srgb, var(--rose) 16%, transparent); border-radius: 50% }
+.confirm-card h3 { margin: 0 0 8px; font-size: 19px; overflow-wrap: anywhere }
+.confirm-card p { margin: 0 0 22px; color: var(--muted); font-size: 14px; line-height: 1.55 }
+.confirm-actions { display: flex; justify-content: center; gap: 10px }
+.confirm-actions .button { flex: 1; justify-content: center }
+@keyframes confirm-fade { from { opacity: 0 } }
+@keyframes confirm-pop { from { opacity: 0; transform: translateY(8px) scale(.94) } }
+@media (prefers-reduced-motion: reduce) { .confirm-backdrop, .confirm-card { animation: none } }
 
 .page:has(.hero-tab) {
     padding-right: 120px
