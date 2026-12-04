@@ -1,4 +1,6 @@
 export type IgdbCreds = { clientId: string; clientSecret: string };
+export const IGDB_SEARCH_PAGE_SIZE = 8;
+export const IGDB_SEARCH_MAX_RESULTS = 20;
 export type IgdbHit = { id: number; name: string; releaseTs?: number; developer?: string; cover?: string; gameType?: string };
 export type IgdbSemanticCandidate = IgdbHit & {
   summary?: string; storyline?: string; genres: string[]; themes: string[];

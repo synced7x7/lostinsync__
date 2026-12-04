@@ -589,11 +589,11 @@ async fn igdb_search(
         )
     } else if strict_query.is_some() {
         format!(
-            "fields name,first_release_date,game_type.type,cover.image_id,involved_companies.developer,involved_companies.company.name; where version_parent = null & name = \"{q}\"; limit 50;"
+            "fields name,first_release_date,game_type.type,cover.image_id,involved_companies.developer,involved_companies.company.name; where version_parent = null & name = \"{q}\"; limit 20;"
         )
     } else {
         format!(
-            "search \"{q}\"; fields name,first_release_date,game_type.type,cover.image_id,involved_companies.developer,involved_companies.company.name; where version_parent = null; limit 8;"
+            "search \"{q}\"; fields name,first_release_date,game_type.type,cover.image_id,involved_companies.developer,involved_companies.company.name; where version_parent = null; limit 20;"
         )
     };
     let rows = igdb_post(&auth, "games", body, &client_id, &client_secret).await?;

@@ -1,9 +1,8 @@
-import type { IgdbCreds, IgdbHit, IgdbSemanticCandidate } from "./igdb";
+import { IGDB_SEARCH_MAX_RESULTS, type IgdbCreds, type IgdbHit, type IgdbSemanticCandidate } from "./igdb";
 import { igdbSearch, igdbSemanticCandidatesCached } from "./igdb";
 
 const MODEL = "Xenova/all-MiniLM-L6-v2";
 const BATCH_SIZE = 8;
-const MAX_RESULTS = 8;
 
 export type SemanticModelProgress = {
   phase: "download" | "indexing";
@@ -129,7 +128,7 @@ export function rankSemanticCandidates(
   return candidates
     .map((game, order) => ({ game, order, score: cosineSimilarity(queryEmbedding, embeddings.get(game.id) ?? []) }))
     .sort((a, b) => b.score - a.score || (b.game.rating ?? 0) - (a.game.rating ?? 0) || a.order - b.order)
-    .slice(0, MAX_RESULTS)
+    .slice(0, IGDB_SEARCH_MAX_RESULTS)
     .map(({ game }) => ({
       id: game.id, name: game.name, releaseTs: game.releaseTs, developer: game.developer,
       cover: game.cover, gameType: game.gameType,

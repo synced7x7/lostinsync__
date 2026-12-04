@@ -7,6 +7,8 @@ export type { IgdbCreds, IgdbDebugImage, IgdbDiscover, IgdbDiscoverGame, IgdbExt
 
 /** The offline UI enables import/sync/save-dialog features when this is true. The web build supports all of them. */
 export const hasTauri = true;
+export const IGDB_SEARCH_PAGE_SIZE = 8;
+export const IGDB_SEARCH_MAX_RESULTS = 20;
 
 const PROXY = ((import.meta.env.VITE_IGDB_PROXY_URL as string | undefined) ?? "").replace(/\/+$/, "");
 
@@ -99,8 +101,8 @@ export async function igdbSearch(query: string, c: IgdbCreds): Promise<IgdbHit[]
   const body = idQuery !== undefined
     ? `fields ${fields}; where id = ${idQuery}; limit 1;`
     : strict
-      ? `fields ${fields}; where version_parent = null & name = "${q}"; limit 50;`
-      : `search "${q}"; fields ${fields}; where version_parent = null; limit 8;`;
+      ? `fields ${fields}; where version_parent = null & name = "${q}"; limit 20;`
+      : `search "${q}"; fields ${fields}; where version_parent = null; limit 20;`;
   const data = rows(await post("games", body, c));
   return data
     .filter((g) => (idQuery !== undefined ? Number.isInteger(g.id) : strict ? g.name === strict : true))

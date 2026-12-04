@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { Gamepad2, Plus, X } from "lucide-react";
 import { formatCount, formatHours, STATUSES, validateGame, type Game, type Status } from "../domain/game";
-import { hasTauri, igdbDetails, igdbImages, igdbSearch, type IgdbCreds, type IgdbDebugImage, type IgdbGame, type IgdbHit } from "../data/igdb";
+import { IGDB_SEARCH_MAX_RESULTS, IGDB_SEARCH_PAGE_SIZE, hasTauri, igdbDetails, igdbImages, igdbSearch, type IgdbCreds, type IgdbDebugImage, type IgdbGame, type IgdbHit } from "../data/igdb";
 import { igdbSemanticSearch, semanticQuery, type SemanticModelProgress } from "../data/semantic-search";
 import { createPortal } from "react-dom";
 import { DateField, TrophyToggle, PlatformPicker, StarRating } from "../components/shared";
@@ -41,8 +41,14 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
 
 
   const [hits, setHits] = useState<IgdbHit[]>([]);
+  const [visibleHits, setVisibleHits] = useState(IGDB_SEARCH_PAGE_SIZE);
   const [open, setOpen] = useState(false);
   const titleBox = useRef<HTMLLabelElement>(null);
+  const hitsBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setVisibleHits(IGDB_SEARCH_PAGE_SIZE);
+    if (hitsBox.current) hitsBox.current.scrollTop = 0;
+  }, [title, hits]);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (!titleBox.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("mousedown", close);
@@ -234,8 +240,22 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
               ) : searching && <span className="igdb-hint">Searching IGDB… semantic matching runs locally.</span>}
               {!canSearch && <span className="igdb-hint">{hasTauri ? "Add IGDB keys in Settings to auto-fill." : "IGDB lookup works in the desktop app only."}</span>}
               {open && hits.length > 0 && (
-                <div className="igdb-dropdown glass">
-                  {hits.map((h) => (
+                <div
+                  className="igdb-dropdown glass"
+                  ref={hitsBox}
+                  onScroll={(event) => {
+                    const element = event.currentTarget;
+                    if (element.scrollTop + element.clientHeight >= element.scrollHeight - 40) {
+                      setVisibleHits((count) => Math.min(count + IGDB_SEARCH_PAGE_SIZE, IGDB_SEARCH_MAX_RESULTS));
+                    }
+                  }}
+                >
+                  {hits.length > IGDB_SEARCH_PAGE_SIZE && (
+                    <div className="igdb-results-count">
+                      Showing {Math.min(visibleHits, hits.length, IGDB_SEARCH_MAX_RESULTS)} of {Math.min(hits.length, IGDB_SEARCH_MAX_RESULTS)} · Scroll for more
+                    </div>
+                  )}
+                  {hits.slice(0, visibleHits).slice(0, IGDB_SEARCH_MAX_RESULTS).map((h) => (
                     <button type="button" key={h.id} className="igdb-hit" onClick={() => pick(h)}>
                       <div className="igdb-hit-art" style={h.cover ? { backgroundImage: `url(${h.cover})` } : undefined} />
                       <div><strong>{h.name}</strong><span>{[h.gameType, h.releaseTs && new Date(h.releaseTs * 1000).getUTCFullYear()].filter(Boolean).join(" · ")}</span></div>

@@ -2269,6 +2269,12 @@ nav {
     overflow-y: auto
 }
 
+.igdb-results-count {
+    padding: 5px 7px;
+    color: var(--muted);
+    font-size: 10px
+}
+
 .igdb-hit {
     display: flex;
     align-items: center;

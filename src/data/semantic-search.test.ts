@@ -32,4 +32,11 @@ describe("semantic result ranking", () => {
     expect(cosineSimilarity([0, 0], [1, 1])).toBe(0);
     expect(cosineSimilarity([1, 0], [1, 0])).toBe(1);
   });
+
+  it("caps semantic results at twenty", () => {
+    const games = Array.from({ length: 25 }, (_, id) => candidate(id + 1));
+    const vectors = new Map(games.map((game) => [game.id, new Float32Array([1, 0])]));
+
+    expect(rankSemanticCandidates(games, [1, 0], vectors)).toHaveLength(20);
+  });
 });

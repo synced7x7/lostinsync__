@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Component
 import { ChevronLeft, Compass, Search, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Header } from "../components/shared";
-import { igdbDetailsCached, igdbDiscoverFeedCached, igdbImagesCached, igdbSearch, type IgdbCreds, type IgdbDiscoverGame, type IgdbFeed, type IgdbGame, type IgdbHit, type IgdbDebugImage, type TasteProfile } from "../data/igdb";
+import { IGDB_SEARCH_MAX_RESULTS, IGDB_SEARCH_PAGE_SIZE, igdbDetailsCached, igdbDiscoverFeedCached, igdbImagesCached, igdbSearch, type IgdbCreds, type IgdbDiscoverGame, type IgdbFeed, type IgdbGame, type IgdbHit, type IgdbDebugImage, type TasteProfile } from "../data/igdb";
 import { igdbSemanticSearch, semanticQuery, type SemanticModelProgress } from "../data/semantic-search";
 import { formatCount, type AppData, type Game } from "../domain/game";
 import "./discover.css";
@@ -260,8 +260,15 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, mode
   results: IgdbHit[]; onPick: (game: IgdbHit) => void; modelProgress: SemanticModelProgress | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(IGDB_SEARCH_PAGE_SIZE);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const resultsBox = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setVisibleCount(IGDB_SEARCH_PAGE_SIZE);
+    if (resultsBox.current) resultsBox.current.scrollTop = 0;
+  }, [value, results]);
 
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
   useEffect(() => {
@@ -294,8 +301,20 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, mode
           : value && <button className="dsearch-clear" onClick={() => { onChange(""); input.current?.focus(); }} aria-label="Clear"><X size={14} /></button>}
       </div>
       {open && (results.length > 0 || value.startsWith("@ ")) && (
-        <div className="dsearch-pop">
+        <div
+          className="dsearch-pop"
+          ref={resultsBox}
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            if (element.scrollTop + element.clientHeight >= element.scrollHeight - 48) {
+              setVisibleCount((count) => Math.min(count + IGDB_SEARCH_PAGE_SIZE, IGDB_SEARCH_MAX_RESULTS));
+            }
+          }}
+        >
           {value.startsWith("@ ") && <p className="dsearch-hint">Semantic matches are embedded on this device. The model downloads on first use.</p>}
+          {results.length > IGDB_SEARCH_PAGE_SIZE && (
+            <p className="dsearch-hint">Showing {Math.min(visibleCount, results.length, IGDB_SEARCH_MAX_RESULTS)} of {Math.min(results.length, IGDB_SEARCH_MAX_RESULTS)} · Scroll for more</p>
+          )}
           {modelProgress && (
             <div
               className="semantic-model-progress" role="status"
@@ -309,7 +328,7 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, mode
               <progress max={100} value={modelProgress.percent ?? undefined} />
             </div>
           )}
-          {results.map((game, i) => (
+          {results.slice(0, visibleCount).slice(0, IGDB_SEARCH_MAX_RESULTS).map((game, i) => (
             <button
               key={game.id} className="dsearch-item" style={{ animationDelay: `${Math.min(i, 8) * 28}ms` }}
               onClick={() => { setOpen(false); onPick(game); }}
