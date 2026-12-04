@@ -2795,6 +2795,8 @@ nav {
     background: rgba(240, 138, 181, .14)
 }
 
+.del-confirm { display: inline-flex; align-items: center; gap: 8px; font-size: 13px }
+
 .page:has(.hero-tab) {
     padding-right: 120px
 }

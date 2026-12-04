@@ -880,6 +880,7 @@ function Details({
   preview?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const descRef = useRef<HTMLParagraphElement>(null);
   const [canExpand, setCanExpand] = useState(false);
@@ -933,7 +934,15 @@ function Details({
           <button title={game.favorite ? "Unfavorite" : "Favorite"} className={game.favorite ? "fav on" : "fav"} onClick={() => saveGame({ ...game, favorite: !game.favorite })}>
             <Heart size={16} fill={game.favorite ? "currentColor" : "none"} /><span>Favorite</span>
           </button>
-          {!preview && <button title="Delete game" className="del" onClick={() => deleteGame(game)}><Trash2 size={16} /><span>Delete</span></button>}
+          {!preview && (confirmDelete ? (
+            <span className="del-confirm">
+              <span>Delete this game?</span>
+              <button className="del" onClick={() => deleteGame(game)}><Trash2 size={16} /><span>Yes, delete</span></button>
+              <button className="button soft" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            </span>
+          ) : (
+            <button title="Delete game" className="del" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /><span>Delete</span></button>
+          ))}
           {!preview && <CollectionActions data={data} update={update} game={game} igdbId={game.igdbId} cover={game.cover} />}        </div>
         <div className="detail-art" style={game.cover ? { backgroundImage: `linear-gradient(145deg, rgba(68,51,113,.35), rgba(38,113,123,.35)), url(${game.cover})` } : undefined}>
           {!game.cover && <Gamepad2 size={60} />}

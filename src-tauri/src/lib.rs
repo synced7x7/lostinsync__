@@ -171,6 +171,18 @@ async fn store_image(app: tauri::AppHandle, data_uri: String) -> Result<String, 
     Ok(name)
 }
 
+#[tauri::command]
+async fn delete_images(app: tauri::AppHandle, names: Vec<String>) -> Result<(), String> {
+    let dir = images_dir(&app)?;
+    for name in names {
+        if name.contains('/') || name.contains('\\') || name.contains("..") {
+            continue;
+        }
+        let _ = std::fs::remove_file(dir.join(&name));
+    }
+    Ok(())
+}
+
 struct IgdbAuth(tauri::async_runtime::Mutex<Option<(String, Instant)>>);
 
 #[derive(Serialize)]
@@ -2088,6 +2100,7 @@ pub fn run() {
                 franchise_cache_save,
                 images_path,
                 store_image,
+                delete_images,
                 igdb_search,
                 igdb_details,
                 igdb_images,

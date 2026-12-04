@@ -59,6 +59,12 @@ const fileGame = (g: Game, f: (v?: string) => string | undefined): Game => ({
 
 const gameHasData = (g: Game) => hasData(g.cover) || hasData(g.backgroundCover) || !!g.screenshots?.some(hasData);
 
+const refsOf = (g: Game) =>
+  [g.cover, g.backgroundCover, ...(g.screenshots ?? [])]
+    .filter((v): v is string => !!v && v.startsWith(PFX))
+    .map((v) => v.slice(PFX.length));
+let lastRefs: Set<string> | null = null;
+
 const savedCache = new WeakMap<Game, Game>();
 async function externalize(data: AppData, invoke: Inv): Promise<AppData> {
   const marker = convertFileSrc(`${imgDir}/`);
@@ -104,6 +110,7 @@ export class TauriAppRepository implements AppRepository {
           data = migrated;
         } catch { /* keep the original data if migration fails */ }
       }
+      lastRefs = new Set(data.games.flatMap(refsOf));
       return { ...data, games: data.games.map((g) => fileGame(g, toUrl)) };
     } catch {
       return defaultData;
@@ -114,6 +121,12 @@ export class TauriAppRepository implements AppRepository {
     if (!imgDir) imgDir = await invoke<string>("images_path");
     const slim = await externalize(data, invoke as Inv);
     await invoke("save_app_data", { data: slim });
+    const now = new Set(slim.games.flatMap(refsOf));
+    if (lastRefs) {
+      const gone = [...lastRefs].filter((n) => !now.has(n));
+      if (gone.length) await invoke("delete_images", { names: gone }).catch(() => { });
+    }
+    lastRefs = now;
   }
 }
 
