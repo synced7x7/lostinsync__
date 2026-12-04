@@ -1,4 +1,4 @@
-export const THEME_IDS = ["aurora", "moonlight", "rose", "solarized", "graphite", "arctic", "canopy", "glacier", "contrast"] as const;
+export const THEME_IDS = ["aurora", "moonlight", "rose", "solarized", "graphite", "arctic", "canopy", "glacier", "contrast", "onyx", "porcelain"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export type ThemeMeta = {
@@ -18,6 +18,8 @@ export const THEMES: ThemeMeta[] = [
   { id: "canopy", label: "Canopy", description: "Forest black with moss and golden olive", color: "#A3B85A" },
   { id: "glacier", label: "Glacier", description: "Ice white with frozen silver and pale glacier blue", color: "#A8D8F0" },
   { id: "contrast", label: "High Contrast", description: "Full black with high-contrast accents", color: "#111111" },
+    { id: "onyx", label: "Modern Black", description: "True black with crisp neutral panels and electric blue", color: "#4f8cff" },
+  { id: "porcelain", label: "Modern White", description: "Clean white with soft shadows and indigo accents", color: "#4f46e5" },
 ];
 
 export const DEFAULT_THEME: ThemeId = "aurora";

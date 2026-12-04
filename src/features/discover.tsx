@@ -351,7 +351,7 @@ function SimilarShelf({ games, onOpen, badge }: { games: IgdbDiscoverGame[]; onO
     shelf.addEventListener("scroll", sync, { passive: true });
     return () => { shelf.removeEventListener("wheel", wheel); shelf.removeEventListener("scroll", sync); cancelAnimationFrame(rafRef.current); };
   }, []);
-  return <div className="discover-row" ref={shelfRef}>{games.map((game) => <DiscoverCard game={game} badge={badge?.(game)} key={game.id} onDoubleClick={() => onOpen(game.id)} />)}</div>;
+  return <div className="discover-row" ref={shelfRef}>{games.map((game) => <DiscoverCard game={game} badge={badge?.(game)} key={game.id} onOpen={() => onOpen(game.id)} />)}</div>;
 }
 
 /* ============================ "View all" page ============================ */
@@ -390,21 +390,20 @@ function FeedPage({ feed, credentials, taste, openGame, goBack }: { feed: IgdbFe
     <div className="discover-page">
       <button className="back-button" onClick={goBack}><ChevronLeft size={16} /> Back to Discover</button>
       <Header eyebrow="IGDB DISCOVERY" title={section.title} />
-      <div className="discover-grid">{games.map((game) => <DiscoverCard game={game} key={game.id} badge={feed === "popular" ? ratingsBadge(game) : undefined} onDoubleClick={() => openGame(game.id)} />)}</div>
+      <div className="discover-grid">{games.map((game) => <DiscoverCard game={game} key={game.id} badge={feed === "popular" ? ratingsBadge(game) : undefined} onOpen={() => openGame(game.id)} />)}</div>
       <div ref={sentinel} className="discover-loading">{loading ? "Loading more games..." : done ? "You have reached the end of this feed." : ""}</div>
     </div>
   );
 }
 
 /* ============================ card ============================ */
-function DiscoverCard({ game, badge, onDoubleClick }: { game: IgdbDiscoverGame; badge?: string; onDoubleClick: () => void }) {
+function DiscoverCard({ game, badge, onOpen }: { game: IgdbDiscoverGame; badge?: string; onOpen: () => void }) {
   const timer = useRef<number | undefined>(undefined);
   return (
     <button
       className="discover-card"
-      title="Double-click to open details"
-      onClick={() => { seedGame(game); prefetchGame(game.id); }} // first click of a double-click starts loading
-      onDoubleClick={() => { seedGame(game); onDoubleClick(); }}
+      title="Open details"
+      onClick={() => { seedGame(game); prefetchGame(game.id); onOpen(); }}
       onMouseEnter={() => { timer.current = window.setTimeout(() => prefetchGame(game.id), 400); }}
       onMouseLeave={() => window.clearTimeout(timer.current)}
     >

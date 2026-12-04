@@ -168,7 +168,7 @@ export const TROPHIES: Trophy[] = [
       T(3, 6, "Synced X", "lostinsync", Math.max(1, DEV_FAVORITES.length), "Complete all developer favorites")]
   },
   fran(4, 1, "Requiescat in Pace", 12, "Assassin's Creed", byTitle(/assassin'?s creed/i)),
-  fran(4, 2, "Leave me alone", 6, "GTA", byTitle(/grand theft auto|\bgta\b/i)),
+  fran(4, 2, "Leave me alone", 7, "GTA", byTitle(/grand theft auto|\bgta\b/i)),
   fran(4, 3, "Biohazard", 9, "Resident Evil", byTitle(/resident evil|biohazard/i)),
   fran(4, 4, "Symphony of the Night", 15, "Castlevania", byTitle(/castlevania/i)),
   fran(4, 5, "Blacklist #1", 7, "NFS", byTitle(/need for speed/i)),
