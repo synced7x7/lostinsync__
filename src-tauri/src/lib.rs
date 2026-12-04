@@ -246,6 +246,10 @@ fn discover_query(fields: &str, where_clause: &str, sort: &str) -> String {
     format!("fields {fields}; where {where_clause}; sort {sort}; limit 20;")
 }
 
+static TRENDING_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<Option<(std::time::Instant, String, Vec<Value>)>>
+> = std::sync::OnceLock::new();
+
 async fn trending_games(
     auth: &IgdbAuth,
     fields: &str,
@@ -254,45 +258,121 @@ async fn trending_games(
     client_id: &str,
     secret: &str
 ) -> Result<Vec<Value>, String> {
-    let pop = igdb_post(
+    let start = offset.max(0) as usize;
+    let count = limit.max(0) as usize;
+    let cache = TRENDING_CACHE.get_or_init(|| std::sync::Mutex::new(None));
+    if let Ok(guard) = cache.lock() {
+        if let Some((fetched_at, cached_fields, cached_rows)) = guard.as_ref() {
+            if cached_fields == fields && fetched_at.elapsed() < std::time::Duration::from_secs(1800) {
+                return Ok(cached_rows.iter().skip(start).take(count).cloned().collect());
+            }
+        }
+    }
+
+    // Query each IGDB-native PopScore primitive separately (top 500 per type)
+    // to avoid scale mismatch with external metrics like Steam peak players.
+    let visits = igdb_post(
         auth,
         "popularity_primitives",
-        format!(
-            "fields game_id,value; where popularity_type = 1; sort value desc; limit {limit}; offset {offset};"
-        ),
+        "fields game_id,value; where popularity_type = 1; sort value desc; limit 500;".to_string(),
         client_id,
         secret
     ).await?;
-    let ids: Vec<i64> = pop
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|p| p["game_id"].as_i64())
-        .collect();
-    if ids.is_empty() {
-        return Ok(vec![]);
-    }
-    let games = igdb_post(
+    let want_to_play = igdb_post(
         auth,
-        "games",
-        format!("fields {fields}; where id = ({}); limit {};", idlist(&ids), ids.len()),
+        "popularity_primitives",
+        "fields game_id,value; where popularity_type = 2; sort value desc; limit 500;".to_string(),
         client_id,
         secret
     ).await?;
-    let rows = games.as_array().cloned().unwrap_or_default();
-    // "where id = (...)" loses ordering, so restore the popularity order
-    Ok(
-        ids
+    let playing = igdb_post(
+        auth,
+        "popularity_primitives",
+        "fields game_id,value; where popularity_type = 3; sort value desc; limit 500;".to_string(),
+        client_id,
+        secret
+    ).await?;
+
+    let mut scores: std::collections::HashMap<i64, f64> = std::collections::HashMap::new();
+    let add_normalized = |rows: &Value, weight: f64, scores: &mut std::collections::HashMap<i64, f64>| {
+        let arr = rows.as_array().map(|a| a.as_slice()).unwrap_or(&[]);
+        let max_val = arr
             .iter()
-            .filter_map(|id|
-                rows
-                    .iter()
-                    .find(|g| g["id"].as_i64() == Some(*id))
-                    .cloned()
-            )
-            .collect()
-    )
+            .filter_map(|p| p["value"].as_f64())
+            .fold(0.0_f64, f64::max);
+        if max_val <= 0.0 {
+            return;
+        }
+        for p in arr {
+            if let (Some(id), Some(val)) = (p["game_id"].as_i64(), p["value"].as_f64()) {
+                *scores.entry(id).or_insert(0.0) += weight * (val / max_val);
+            }
+        }
+    };
+
+    add_normalized(&visits, 0.25, &mut scores);
+    add_normalized(&want_to_play, 0.45, &mut scores);
+    add_normalized(&playing, 0.30, &mut scores);
+
+    let mut ranked: Vec<(i64, f64)> = scores.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+    let now_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let one_year_ago = now_ts - 365 * 86400;
+
+    // Query /games in chunks of 500 across the full ranked PopScore pool so
+    // "View all" has plenty of released games from the last 1 year.
+    let mut rows: Vec<Value> = Vec::new();
+    for chunk in ranked.chunks(500) {
+        let chunk_ids: Vec<i64> = chunk.iter().map(|(id, _)| *id).collect();
+        if chunk_ids.is_empty() {
+            continue;
+        }
+        let games = igdb_post(
+            auth,
+            "games",
+            format!(
+                "fields {fields}; where id = ({}) & game_type = 0 & cover != null & first_release_date >= {one_year_ago} & first_release_date <= {now_ts}; limit {};",
+                idlist(&chunk_ids),
+                chunk_ids.len()
+            ),
+            client_id,
+            secret
+        ).await?;
+        if let Some(arr) = games.as_array() {
+            rows.extend(arr.iter().cloned());
+        }
+        // 120+ matches covers the max pagination range (offset up to 90 + limit up to 30)
+        if rows.len() >= 120 {
+            break;
+        }
+    }
+    let score_map: std::collections::HashMap<i64, f64> = ranked.into_iter().collect();
+
+    // Boost games released within the last 3 months (or upcoming), while keeping
+    // PopScore as the primary ranking signal.
+    rows.sort_by(|a, b| {
+        let rank_score = |g: &Value| -> f64 {
+            let base = g["id"].as_i64().and_then(|id| score_map.get(&id).copied()).unwrap_or(0.0);
+            let recency_weight = match g["first_release_date"].as_i64() {
+                Some(ts) if ts >= now_ts - 90 * 86400 => 1.35, // <= 3 months or upcoming
+                Some(ts) if ts >= now_ts - 180 * 86400 => 1.15, // 3-6 months
+                _ => 1.0, // 6-12 months
+            };
+            base * recency_weight
+        };
+        rank_score(b).partial_cmp(&rank_score(a)).unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((std::time::Instant::now(), fields.to_string(), rows.clone()));
+    }
+
+    // Apply offset and limit after final ranking
+    Ok(rows.into_iter().skip(start).take(count).collect())
 }
 
 fn discover_games(rows: &Value) -> Vec<Value> {

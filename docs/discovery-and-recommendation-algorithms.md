@@ -48,7 +48,7 @@ offset clamped to [0, 90], limit clamped to [1, 30]
 
 | Feed | Source/ranking | Key IGDB filter / sort | Notes |
 |---|---|---|---|
-| Trending Now | IGDB hypes + custom trending query | `trending_games(...)` | Direct IGDB retrieval; paged. |
+| Trending Now | Rust-ranked IGDB PopScore | `popularity_primitives` types `1`, `2`, `3` (top 500 each) + `released` & `first_release_date >= now - 365d` | Per-type max-normalized PopScore (`0.25` Visits + `0.45` Want to Play + `0.30` Playing) with recency multiplier (`1.35x` ≤ 3m, `1.15x` 3–6m, `1.0x` 6–12m); 30m in-memory cache (`TRENDING_CACHE`). |
 | Most Anticipated | IGDB direct sort/page | `first_release_date > now & hypes != null`, sort `hypes desc` | Not Rust-ranked. Discover home shows it as a hero (6 fetched, up to 4 displayed) with artwork/screenshot `art`, release date, hypes, and a live countdown. |
 | For You | Rust-ranked | Candidate pool by top user genres; fallback to popular highly rated released games | Uses taste profile, owned-ID exclusion, diversity rerank. |
 | All Time Popular | IGDB direct sort/page | `total_rating_count > 0 & released`, sort `total_rating_count desc` | IGDB supports only one sort field. |
@@ -59,6 +59,19 @@ offset clamped to [0, 90], limit clamped to [1, 30]
 | Story-Driven Adventures | Rust-ranked | `storyline != null & total_rating != null & total_rating_count >= 100 & released`, pool sort `total_rating desc`, limit 200 | Narrative score + Bayesian quality. |
 
 `released` means `game_type = 0 & first_release_date <= now`.
+
+#### Trending Now (`trending_games`)
+
+1. **In-memory cache (`TRENDING_CACHE`)**: Stores the ranked `Vec<Value>` keyed by `fields` for **30 minutes** (`1800s`) so initial loads and "View all" pagination (`offset` / `limit`) return immediately without re-querying IGDB.
+2. **Separate IGDB-native PopScore queries**: Fetches the top `500` records (`sort value desc`) for each IGDB-native primitive:
+   - `popularity_type = 1` (IGDB Visits): weight `0.25`
+   - `popularity_type = 2` (IGDB Want to Play): weight `0.45`
+   - `popularity_type = 3` (IGDB Playing): weight `0.30`
+3. **Per-type normalization**: Each primitive's `value` is divided by the maximum `value` in its top-500 list before multiplying by its weight and summing per `game_id`.
+4. **Released 1-year window**: Queries `/games` in chunks of `500` across the ranked IDs (stopping once `>= 120` matches are collected) with:
+   `game_type = 0 & cover != null & first_release_date >= now - 365d & first_release_date <= now`
+   (upcoming and unreleased games are excluded).
+5. **Recency boost & post-ranking pagination**: Multiplies each game's blended PopScore by `1.35` (`<= 90` days), `1.15` (`90–180` days), or `1.0` (`180–365` days), sorts descending, caches the full list, and slices `skip(offset).take(limit)`.
 
 ---
 
