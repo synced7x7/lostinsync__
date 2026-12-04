@@ -4,7 +4,7 @@
 .rp-empty { display: grid; justify-items: center; gap: 6px; padding: 28px 0; text-align: center; color: var(--accent-strong) }
 .rp-empty h3 { margin: 6px 0 0; color: var(--text) }
 
-.rp-view { position: relative; height: 190px; margin-bottom: 18px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent) }
+.rp-view { position: relative; height: 245px; margin-bottom: 18px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent) }
 .rp-track { display: flex; gap: 12px; height: 100%; align-items: center; will-change: transform }
 .rp-item { flex: none; display: grid; place-items: center; width: 120px; height: 170px; color: var(--muted); background: var(--panel-strong) center / cover; border-radius: 12px; transition: transform .45s cubic-bezier(.2, .9, .3, 1.2), opacity .4s, box-shadow .4s }
 .rp-view.done .rp-item { opacity: .3 }
@@ -14,13 +14,14 @@
 .rp-rolling { margin: 0; text-align: center; color: var(--muted); letter-spacing: .2em; text-transform: uppercase; font-size: 12px; animation: rp-blink 1s ease-in-out infinite }
 
 .rp-reveal { position: relative; display: grid; grid-template-columns: 150px 1fr; gap: 22px; align-items: center; animation: rp-fade .4s ease-out }
-.rp-cover { display: grid; place-items: center; aspect-ratio: 3 / 4; color: var(--muted); background: var(--panel-strong) center / cover; border-radius: 14px; box-shadow: 0 14px 34px rgba(0, 0, 0, .45) }
-.rp-info h2 { margin: 2px 0 10px; font-size: 26px; overflow-wrap: anywhere }
+.rp-cover { position: relative; z-index: 1; display: grid; place-items: center; aspect-ratio: 3 / 4; color: var(--muted); background: var(--panel-strong) center / cover; border-radius: 14px; box-shadow: 0 14px 34px rgba(0, 0, 0, .45) }
+.rp-info { position: relative; z-index: 1; min-width: 0 }
+.rp-info h2 { margin: 2px 0 20px; font-size: 26px; line-height: 1.35; overflow-wrap: anywhere }
 .rp-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px }
 .rp-meta span { padding: 5px 11px; font-size: 12px; background: var(--panel-strong); border: 1px solid var(--line); border-radius: 999px }
 .rp-desc { display: -webkit-box; margin: 0 0 16px; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.55 }
 .rp-actions { display: flex; flex-wrap: wrap; gap: 8px }
-.rp-burst { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
+.rp-burst { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none }
 .rp-burst span { position: absolute; bottom: -30px; color: var(--accent-strong); animation: rp-rise 1.8s ease-out forwards }
 
 @keyframes rp-fade { from { opacity: 0 } }

@@ -1,5 +1,7 @@
 import { IGDB_SEARCH_MAX_RESULTS, type IgdbCreds, type IgdbHit, type IgdbSemanticCandidate } from "./igdb";
 import { igdbSearch, igdbSemanticCandidatesCached } from "./igdb";
+import onnxWasmModuleUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
+import onnxWasmBinaryUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 
 const MODEL = "Xenova/all-MiniLM-L6-v2";
 const BATCH_SIZE = 8;
@@ -30,7 +32,10 @@ function cacheCandidateEmbedding(id: number, embedding: Float32Array) {
 }
 
 async function createExtractor() {
-  const { pipeline } = await import("@huggingface/transformers");
+  const { env, pipeline } = await import("@huggingface/transformers");
+  const wasm = env.backends.onnx.wasm;
+  if (!wasm) throw new Error("ONNX Runtime WebAssembly backend is unavailable.");
+  wasm.wasmPaths = { mjs: onnxWasmModuleUrl, wasm: onnxWasmBinaryUrl };
   return pipeline("feature-extraction", MODEL, {
     dtype: "q8",
     progress_callback: (progress) => {

@@ -195,12 +195,21 @@ function RecommendationEvidence({ games }: { games: Game[] }) {
   );
 }
 
-function RecommendationMeter({ label, value }: { label: string; value: number }) {
+function RecommendationMetric({ label, value }: { label: string; value: number }) {
   const percent = Math.round(Math.max(0, Math.min(1, value)) * 100);
   return (
-    <div className="next-game-meter">
-      <div className="next-game-meter-label"><span>{label}</span><strong>{percent}%</strong></div>
-      <div className="next-game-meter-track"><span style={{ width: `${percent}%` }} /></div>
+    <div className="next-game-score-card">
+      <span>{label}</span>
+      <strong>{percent}<small>%</small></strong>
+    </div>
+  );
+}
+
+function RecommendationCount({ label, count }: { label: string; count: number }) {
+  return (
+    <div className="next-game-score-card">
+      <span>{label}</span>
+      <strong>{count}<small>{count === 1 ? "game" : "games"}</small></strong>
     </div>
   );
 }
@@ -219,8 +228,10 @@ function RecommendationInsight({ recommendation, similarGames }: { recommendatio
   return (
     <aside className="next-game-insights next-game-insights--recommendation" aria-label="Recommendation breakdown">
       <div className="next-game-insights-head"><span>Match breakdown</span><span>Top pick</span></div>
-      <RecommendationMeter label="Taste similarity" value={recommendation.similarityScore} />
-      <RecommendationMeter label="IGDB quality" value={recommendation.qualityScore} />
+      <div className="next-game-insight-signals">
+        <RecommendationCount label="Shared DNA" count={similarGames.length} />
+        <RecommendationMetric label="IGDB quality" value={recommendation.qualityScore} />
+      </div>
       <RecommendationEvidence games={similarGames} />
     </aside>
   );
@@ -230,15 +241,16 @@ function TasteShiftInsight({ shift }: { shift: TasteShift }) {
   const feature = shift.features[0];
   if (!feature) return null;
   const followedCount = Math.round(feature.after * shift.afterTotal);
-  const percent = Math.round(feature.after * 100);
   return (
     <aside className="next-game-insights next-game-insights--taste" aria-label="How this game changed your taste">
-      <div className="next-game-insights-head"><span>The ripple effect</span><span>{String(followedCount).padStart(2, "0")} / {String(shift.afterTotal).padStart(2, "0")}</span></div>
+      <div className="next-game-insights-head"><span>The ripple effect</span><span>{shift.scope === "recent" ? "Recent" : "All time"}</span></div>
       <div className="taste-shift-feature">
         <span className="next-game-insights-label">New {feature.kind}</span>
         <strong>{feature.name}</strong>
-        <span>showed up in {followedCount} of your next {shift.afterTotal} games</span>
-        <div className="next-game-meter-track"><span style={{ width: `${percent}%` }} /></div>
+        <div className="taste-shift-stat">
+          <strong>{followedCount}<small>/{shift.afterTotal}</small></strong>
+          <span>next games picked up this {feature.kind}</span>
+        </div>
       </div>
       <div className="taste-shift-followed">
         <span className="next-game-insights-label">A few that followed</span>
@@ -455,6 +467,8 @@ export function Dashboard({
   const playedThisYear = data.games.filter((g) => [g.startedAt, g.finishedAt].some((d) => d?.startsWith(year))).length;
   const completed = data.games.filter((g) => g.status === "Completed").length;
   const wishlist = data.games.filter((g) => g.status === "Wishlist").length;
+  const backlogCount = data.games.filter((g) => g.status === "Backlog").length;
+  const playingCount = data.games.filter((g) => g.status === "Playing").length;
   const [stripRef, stripOn] = useReveal<HTMLElement>();
   const [recs, setRecs] = useState<BacklogRecommendation[]>(recsSession ?? []);
   const [recsLoading, setRecsLoading] = useState(hasTauriDesktop && !recsSession);
@@ -643,7 +657,10 @@ export function Dashboard({
 
       <section className="section">
         <div className="section-title overview-section-heading">
-          <div><p className="eyebrow">Wishlist</p></div>
+          <div className="overview-heading-label">
+            <p className="eyebrow">Wishlist</p>
+            <span className="overview-section-count" aria-label={`${wishlist} games`}>{wishlist}</span>
+          </div>
           <div className="section-actions">
             <button className="text-button" onClick={() => setPicker(wishlistgames)}><Dices size={14} /> Random</button>
             <button className="text-button" onClick={() => openLibrary("Wishlist")}>View all <ChevronRight size={14} /></button>
@@ -666,7 +683,10 @@ export function Dashboard({
 
       <section className="section">
         <div className="section-title overview-section-heading">
-          <div><p className="eyebrow">BACKLOG</p></div>
+          <div className="overview-heading-label">
+            <p className="eyebrow">BACKLOG</p>
+            <span className="overview-section-count" aria-label={`${backlogCount} games`}>{backlogCount}</span>
+          </div>
           <div className="section-actions">
             <button className="text-button" onClick={() => setPicker(data.games.filter((g) => g.status === "Backlog"))}><Dices size={14} /> Random</button>
             <button className="text-button" onClick={() => openLibrary("Backlog")}>View all <ChevronRight size={14} /></button>
@@ -677,7 +697,10 @@ export function Dashboard({
 
       <section className="section">
         <div className="section-title overview-section-heading">
-          <div><p className="eyebrow">CURRENTLY PLAYING</p></div>
+          <div className="overview-heading-label">
+            <p className="eyebrow">CURRENTLY PLAYING</p>
+            <span className="overview-section-count" aria-label={`${playingCount} games`}>{playingCount}</span>
+          </div>
           <button className="text-button" onClick={() => openLibrary("Playing")}>View all <ChevronRight size={14} /></button>
         </div>
         {gameRow(playing, "Games you start will show up here.", (g) => `${ago(lastTouched(g))} · ${hours(g.totalSeconds)}`)}
@@ -685,7 +708,10 @@ export function Dashboard({
 
       <section className="section">
         <div className="section-title overview-section-heading">
-          <div><p className="eyebrow">COMPLETED</p></div>
+          <div className="overview-heading-label">
+            <p className="eyebrow">COMPLETED</p>
+            <span className="overview-section-count" aria-label={`${completed} games`}>{completed}</span>
+          </div>
           <button className="text-button" onClick={() => openLibrary("Completed")}>View all <ChevronRight size={14} /></button>
         </div>
         {gameRow(completedGames, "No completed games yet.", (g) => `${g.finishedAt ? ago(Date.parse(g.finishedAt) || lastTouched(g)) : ago(lastTouched(g))} · ${hours(g.totalSeconds)}`)}
