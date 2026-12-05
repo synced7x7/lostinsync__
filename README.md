@@ -102,8 +102,24 @@ Web dev mode is intended for UI development. IGDB features and file-based image 
 # One-time: add Cargo to the current session
 $env:Path = "C:\Users\$env:USERNAME\.cargo\bin;$env:Path"
 
+# First desktop asset preparation: keep these build-only values out of source control
+$env:IGDB_CLIENT_ID = "<your IGDB client id>"
+$env:IGDB_CLIENT_SECRET = "<your IGDB client secret>"
+
 pnpm tauri:dev    # Builds the Rust backend and opens a native window with SQLite
 ```
+
+The first desktop semantic-search asset preparation needs `IGDB_CLIENT_ID` and
+`IGDB_CLIENT_SECRET` in the build environment. It downloads the quantized model
+and precomputes a 4,000-game catalog once into ignored local assets; subsequent
+launches load both from the app bundle without a model download or runtime catalog indexing.
+The first preparation can take several minutes; `pnpm tauri:dev` completes it
+before starting Tauri's frontend-server wait, avoiding its 180-second timeout.
+Keep these environment variables private and out of source control. To refresh the
+bundled catalog, set `REFRESH_SEMANTIC_CATALOG=1` along with both variables when
+running `pnpm tauri:dev` or `pnpm tauri:build`. An older catalog with fewer than
+4,000 games is regenerated automatically when both variables are set. The web
+build does not include these assets or semantic search.
 
 ### Other checks
 

@@ -7,7 +7,7 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "pnpm dev:desktop",
     "beforeBuildCommand": "pnpm build"
   },
   "app": {
@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: asset: https://images.igdb.com https://img.youtube.com https://i.ytimg.com http://asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost https://api.igdb.com https://id.twitch.tv https://huggingface.co https://*.huggingface.co https://*.hf.co; font-src 'self' data:;",
+      "csp": "default-src 'self'; img-src 'self' data: asset: https://images.igdb.com https://img.youtube.com https://i.ytimg.com http://asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost https://api.igdb.com https://id.twitch.tv; font-src 'self' data:;",
       "assetProtocol": { "enable": true, "scope": ["$APPDATA/images/**"] }
     }
   },

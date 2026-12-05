@@ -2,8 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Component
 import { ChevronLeft, Compass, Search, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Header } from "../components/shared";
-import { IGDB_SEARCH_MAX_RESULTS, IGDB_SEARCH_PAGE_SIZE, igdbDetailsCached, igdbDiscoverFeedCached, igdbImagesCached, igdbSearch, type IgdbCreds, type IgdbDiscoverGame, type IgdbFeed, type IgdbGame, type IgdbHit, type IgdbDebugImage, type TasteProfile } from "../data/igdb";
-import { igdbSemanticSearch, semanticQuery, type SemanticModelProgress } from "../data/semantic-search";
+import { IGDB_SEARCH_MAX_RESULTS, IGDB_SEARCH_PAGE_SIZE, hasTauri, igdbDetailsCached, igdbDiscoverFeedCached, igdbImagesCached, igdbSearch, type IgdbCreds, type IgdbDiscoverGame, type IgdbFeed, type IgdbGame, type IgdbHit, type IgdbDebugImage, type TasteProfile } from "../data/igdb";
+import { igdbSemanticSearch, semanticQuery, semanticSearchEnabled } from "../data/semantic-search";
 import { formatCount, type AppData, type Game } from "../domain/game";
 import "./discover.css";
 
@@ -18,6 +18,7 @@ const sections: { key: IgdbFeed; title: string; tone: string }[] = [
   { key: "latest", title: "Latest Releases", tone: "rose" },
   { key: "upcoming", title: "Upcoming", tone: "blue" },
 ];
+const semanticAvailable = hasTauri && semanticSearchEnabled;
 
 /* ---------- For You: taste profile (frequency + rating) ---------- */
 const IGDB_GENRES = ["Point-and-click", "Fighting", "Shooter", "Music", "Platform", "Puzzle", "Racing", "Real Time Strategy (RTS)", "Role-playing (RPG)", "Simulator", "Sport", "Strategy", "Turn-based strategy (TBS)", "Tactical", "Hack and slash/Beat 'em up", "Quiz/Trivia", "Pinball", "Adventure", "Indie", "Arcade", "Visual Novel", "Card & Board Game", "MOBA"];
@@ -98,8 +99,8 @@ export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: 
   const setSearch = (value: string) => { discoverSession.search = value; setSearchState(value); };
   const setSearchResults = (results: IgdbHit[]) => { discoverSession.results = results; setResultsState(results); };
   const [searching, setSearching] = useState(false);
-  const [modelProgress, setModelProgress] = useState<SemanticModelProgress | null>(null);
   const [error, setError] = useState("");
+  const searchGeneration = useRef(0);
   const taste = useMemo(() => buildTaste(data.games), [data.games]);
 
   useEffect(() => { prefetchCreds = credentials; }, [credentials.clientId, credentials.clientSecret]);
@@ -130,17 +131,22 @@ export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: 
 
   const runSearch = async () => {
     if (!search.trim()) return;
+    const generation = ++searchGeneration.current;
     setSearching(true);
-    setModelProgress(null);
     try {
       setError("");
-      const query = semanticQuery(search);
-      setSearchResults(query === null
+      const query = semanticAvailable ? semanticQuery(search) : null;
+      const results = query === null
         ? await igdbSearch(search, credentials)
-        : await igdbSemanticSearch(query, credentials, setModelProgress));
+        : await igdbSemanticSearch(query);
+      if (generation === searchGeneration.current) setSearchResults(results);
     }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Search failed."); }
-    finally { setSearching(false); setModelProgress(null); }
+    catch (reason) {
+      if (generation === searchGeneration.current) setError(reason instanceof Error ? reason.message : "Search failed.");
+    }
+    finally {
+      if (generation === searchGeneration.current) setSearching(false);
+    }
   };
   const openGame = (id: number) => {
     saveScroll();
@@ -161,7 +167,7 @@ export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: 
     <div className="discover-page">
       
         <DiscoverSearch
-          value={search} onChange={setSearch} onSubmit={() => void runSearch()} busy={searching} results={searchResults} modelProgress={modelProgress}
+          value={search} onChange={setSearch} onSubmit={() => void runSearch()} busy={searching} results={searchResults}
           onPick={(game) => { seedGame(game); prefetchGame(game.id); openGame(game.id); }}
         />
    
@@ -255,20 +261,42 @@ function AnticipatedHero({ games, openGame, onViewAll }: { games?: IgdbDiscoverG
   );
 }
 
-function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, modelProgress }: {
+function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick }: {
   value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean;
-  results: IgdbHit[]; onPick: (game: IgdbHit) => void; modelProgress: SemanticModelProgress | null;
+  results: IgdbHit[]; onPick: (game: IgdbHit) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(IGDB_SEARCH_PAGE_SIZE);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const resultsBox = useRef<HTMLDivElement>(null);
+  const autoSubmitTimer = useRef<number | null>(null);
+  const onSubmitRef = useRef(onSubmit);
 
   useEffect(() => {
     setVisibleCount(IGDB_SEARCH_PAGE_SIZE);
     if (resultsBox.current) resultsBox.current.scrollTop = 0;
   }, [value, results]);
+
+  useEffect(() => { onSubmitRef.current = onSubmit; }, [onSubmit]);
+  useEffect(() => {
+    const query = semanticAvailable ? semanticQuery(value) : null;
+    if (!open || query === null || query.length < 2) return;
+    autoSubmitTimer.current = window.setTimeout(() => {
+      autoSubmitTimer.current = null;
+      onSubmitRef.current();
+    }, 400);
+    return () => {
+      if (autoSubmitTimer.current !== null) window.clearTimeout(autoSubmitTimer.current);
+      autoSubmitTimer.current = null;
+    };
+  }, [open, value]);
+
+  const submitNow = () => {
+    if (autoSubmitTimer.current !== null) window.clearTimeout(autoSubmitTimer.current);
+    autoSubmitTimer.current = null;
+    onSubmit();
+  };
 
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
   useEffect(() => {
@@ -287,20 +315,20 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, mode
   return (
     <div className={`dsearch${open ? " open" : ""}`} ref={box}>
       <div className="dsearch-bar">
-        <button className="dsearch-icon" onClick={() => (open ? onSubmit() : setOpen(true))} aria-label="Search the database" title="Search (/ or Ctrl+K)">
+        <button className="dsearch-icon" onClick={() => (open ? submitNow() : setOpen(true))} aria-label="Search the database" title="Search (/ or Ctrl+K)">
           <Search size={18} />
         </button>
         <input
           ref={input} value={value} tabIndex={open ? 0 : -1}
           onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onSubmit()}
-          placeholder='/ <title> exact match, & <id> IGDB ID, @ <desc> semantic'
+          onKeyDown={(e) => e.key === "Enter" && submitNow()}
+          placeholder={semanticAvailable ? '/ <title> exact match, & <id> IGDB ID, @ <desc> semantic' : '/ <title> exact match, & <id> IGDB ID'}
         />
         {busy
           ? <span className="dsearch-spin" />
           : value && <button className="dsearch-clear" onClick={() => { onChange(""); input.current?.focus(); }} aria-label="Clear"><X size={14} /></button>}
       </div>
-      {open && (results.length > 0 || value.startsWith("@ ")) && (
+      {open && (results.length > 0 || (semanticAvailable && value.startsWith("@ "))) && (
         <div
           className="dsearch-pop"
           ref={resultsBox}
@@ -313,19 +341,6 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, mode
         >
           {results.length > IGDB_SEARCH_PAGE_SIZE && (
             <p className="dsearch-hint">Showing {Math.min(visibleCount, results.length, IGDB_SEARCH_MAX_RESULTS)} of {Math.min(results.length, IGDB_SEARCH_MAX_RESULTS)} · Scroll for more</p>
-          )}
-          {modelProgress && (
-            <div
-              className="semantic-model-progress" role="status"
-              aria-label={modelProgress.phase === "download" ? "Downloading the local semantic search model" : "Indexing game descriptions"}
-            >
-              <span>
-                {modelProgress.phase === "download"
-                  ? `Downloading local semantic model${modelProgress.percent === null ? "…" : ` · ${Math.round(modelProgress.percent)}%`}`
-                  : `Indexing games ${modelProgress.completed}/${modelProgress.total} · ${modelProgress.percent}%`}
-              </span>
-              <progress max={100} value={modelProgress.percent ?? undefined} />
-            </div>
           )}
           {results.slice(0, visibleCount).slice(0, IGDB_SEARCH_MAX_RESULTS).map((game, i) => (
             <button

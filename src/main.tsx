@@ -69,7 +69,8 @@ import { TrophiesView } from "./features/trophies";
 import { MemoriesView } from "./features/memories";
 import { DiscoverView } from "./features/discover";
 import { DiscoverGameDetails } from "./features/discover";
-import { igdbDetailsCached, igdbExternalGamesCached, type IgdbExternalGame, type IgdbGame } from "./data/igdb";
+import { hasTauri, igdbDetailsCached, igdbExternalGamesCached, type IgdbExternalGame, type IgdbGame } from "./data/igdb";
+import { semanticSearchEnabled, warmSemanticSearch } from "./data/semantic-search";
 import { GAME_TYPES, UNSET_TYPE, matchesGameType } from "./domain/gametype";
 import { BundleContents, isBundle } from "./features/bundle";
 
@@ -1261,3 +1262,7 @@ createRoot(document.getElementById("root")!).render(
     </GlobalErrorBoundary>
   </StrictMode>
 );
+
+if (hasTauri && semanticSearchEnabled) {
+  void warmSemanticSearch().catch((error) => console.error("Could not initialize bundled semantic search.", error));
+}

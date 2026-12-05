@@ -1,9 +1,9 @@
 // Web replacement for src/data/igdb.ts. Same exports, but instead of Tauri commands it talks to the
 // IGDB proxy (web/worker). The query building / parsing below is a port of the Rust commands in lib.rs.
 import type {
-  IgdbCreds, IgdbDebugImage, IgdbDiscover, IgdbDiscoverGame, IgdbExternalGame, IgdbFeed, IgdbGame, IgdbHit, IgdbImport, IgdbMedia, IgdbSemanticCandidate, FranchiseGame, SeriesData, TasteProfile,
+  IgdbCreds, IgdbDebugImage, IgdbDiscover, IgdbDiscoverGame, IgdbExternalGame, IgdbFeed, IgdbGame, IgdbHit, IgdbImport, IgdbMedia, FranchiseGame, SeriesData, TasteProfile,
 } from "../../src/data/igdb";
-export type { IgdbCreds, IgdbDebugImage, IgdbDiscover, IgdbDiscoverGame, IgdbExternalGame, IgdbFeed, IgdbGame, IgdbHit, IgdbImport, IgdbMedia, IgdbSemanticCandidate, FranchiseGame, SeriesData, TasteProfile };
+export type { IgdbCreds, IgdbDebugImage, IgdbDiscover, IgdbDiscoverGame, IgdbExternalGame, IgdbFeed, IgdbGame, IgdbHit, IgdbImport, IgdbMedia, FranchiseGame, SeriesData, TasteProfile };
 
 /** The offline UI enables import/sync/save-dialog features when this is true. The web build supports all of them. */
 export const hasTauri = true;
@@ -110,28 +110,6 @@ export async function igdbSearch(query: string, c: IgdbCreds): Promise<IgdbHit[]
       id: g.id ?? 0, name: g.name ?? "", releaseTs: g.first_release_date, developer: developerOf(g),
       cover: g.cover?.image_id ? img(g.cover.image_id, "cover_small") : undefined, gameType: g.game_type?.type,
     }));
-}
-
-export async function igdbSemanticCandidates(c: IgdbCreds): Promise<IgdbSemanticCandidate[]> {
-  const fields = "name,summary,storyline,first_release_date,game_type.type,genres.name,themes.name,player_perspectives.name,platforms.name,total_rating,total_rating_count,cover.image_id,involved_companies.developer,involved_companies.company.name";
-  const recentAfter = Math.floor(Date.now() / 1000) - 5 * 365 * 24 * 60 * 60;
-  const [rated, recent] = await Promise.all([
-    post("games", `fields ${fields}; where version_parent = null & game_type = 0 & total_rating_count >= 5; sort total_rating desc; limit 48;`, c),
-    post("games", `fields ${fields}; where version_parent = null & game_type = 0 & first_release_date > ${recentAfter}; sort first_release_date desc; limit 32;`, c),
-  ]);
-  const unique = new Map<number, IgdbSemanticCandidate>();
-  for (const g of [...rows(rated), ...rows(recent)]) {
-    if (typeof g.id !== "number" || unique.has(g.id)) continue;
-    unique.set(g.id, {
-      id: g.id, name: g.name ?? "", releaseTs: g.first_release_date, developer: developerOf(g),
-      cover: g.cover?.image_id ? img(g.cover.image_id, "cover_small") : undefined,
-      gameType: g.game_type?.type, summary: g.summary, storyline: g.storyline,
-      genres: names(g.genres), themes: names(g.themes), playerPerspectives: names(g.player_perspectives),
-      platforms: names(g.platforms), rating: typeof g.total_rating === "number" ? g.total_rating : undefined,
-      ratingCount: g.total_rating_count,
-    });
-  }
-  return [...unique.values()];
 }
 
 export async function igdbDetails(id: number, c: IgdbCreds): Promise<IgdbGame> {
@@ -428,7 +406,6 @@ const discoverCache = new Map<string, Entry<IgdbDiscover>>();
 const feedCache = new Map<string, Entry<IgdbDiscoverGame[]>>();
 const bundleCache = new Map<string, Entry<IgdbDiscoverGame[]>>();
 const seriesCache = new Map<string, Entry<SeriesData>>();
-const semanticCandidatesCache = new Map<string, Entry<IgdbSemanticCandidate[]>>();
 // keys use a hash-free prefix of the client id only; the secret is never part of a cache key
 export const igdbDetailsCached = (id: number, c: IgdbCreds) => memo(detailsCache, `${c.clientId}:${id}`, () => igdbDetails(id, c), 150);
 export const igdbImagesCached = (id: number, c: IgdbCreds) => memo(imagesCache, `${c.clientId}:${id}`, () => igdbImages(id, c), 60);
@@ -437,7 +414,5 @@ export const igdbDiscoverFeedCached = (feed: IgdbFeed, taste: TasteProfile, offs
   memo(feedCache, `${c.clientId}:${feed}:${feed === "forYou" ? taste.key : ""}:${offset}:${limit}:v2`, () => igdbDiscoverFeed(feed, taste, offset, limit, c), 60);
 export const igdbBundleContentsCached = (id: number, c: IgdbCreds) => memo(bundleCache, `${c.clientId}:${id}`, () => igdbBundleContents(id, c), 40);
 export const igdbSeriesCached = (id: number, c: IgdbCreds, types?: number[]) => memo(seriesCache, `${c.clientId}:${id}:${types?.join(",") ?? ""}`, () => igdbSeries(id, c, types), 40);
-export const igdbSemanticCandidatesCached = (c: IgdbCreds) =>
-  memo(semanticCandidatesCache, c.clientId, () => igdbSemanticCandidates(c), 2);
 const externalCache = new Map<string, Entry<IgdbExternalGame[]>>();
 export const igdbExternalGamesCached = (id: number, c: IgdbCreds) => memo(externalCache, `${c.clientId}:${id}`, () => igdbExternalGames(id, c), 60);

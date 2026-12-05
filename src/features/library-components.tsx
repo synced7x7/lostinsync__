@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { Gamepad2, Plus, X } from "lucide-react";
 import { formatCount, formatHours, STATUSES, validateGame, type Game, type Status } from "../domain/game";
 import { IGDB_SEARCH_MAX_RESULTS, IGDB_SEARCH_PAGE_SIZE, hasTauri, igdbDetails, igdbImages, igdbSearch, type IgdbCreds, type IgdbDebugImage, type IgdbGame, type IgdbHit } from "../data/igdb";
-import { igdbSemanticSearch, semanticQuery, type SemanticModelProgress } from "../data/semantic-search";
+import { igdbSemanticSearch, semanticQuery, semanticSearchEnabled } from "../data/semantic-search";
 import { createPortal } from "react-dom";
 import { DateField, TrophyToggle, PlatformPicker, StarRating } from "../components/shared";
 import { ALL_PLATFORMS, emulatedOn, PC, GAME_TYPES } from "../data/platform";
@@ -55,37 +55,35 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
     return () => document.removeEventListener("mousedown", close);
   }, []);
   const [searching, setSearching] = useState(false);
-  const [modelProgress, setModelProgress] = useState<SemanticModelProgress | null>(null);
   const [picked, setPicked] = useState<IgdbGame>();
   const [pickedImages, setPickedImages] = useState<IgdbDebugImage[]>(initial?.igdbImages ?? []);
   const [pickedVideos, setPickedVideos] = useState<{ id: string; name?: string }[]>(initial?.igdbVideos ?? []);
   const canSearch = hasTauri && !!igdb.clientId && !!igdb.clientSecret;
+  const canSemanticSearch = hasTauri && semanticSearchEnabled;
   const today = new Date();
   const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
   useEffect(() => {
-    const semantic = semanticQuery(title);
+    const semantic = canSearch && canSemanticSearch ? semanticQuery(title) : null;
     const query = semantic === null ? title.trim() : semantic;
-    if (!canSearch || !open || query.length < 2) { setHits([]); setModelProgress(null); return; }
+    if ((!canSearch && semantic === null) || !open || query.length < 2) { setHits([]); return; }
     let stale = false;
     const t = setTimeout(async () => {
       setSearching(true);
-      setModelProgress(null);
       try {
-        const reportProgress = (progress: SemanticModelProgress | null) => { if (!stale) setModelProgress(progress); };
         const r = semantic === null
           ? await igdbSearch(query, igdb)
-          : await igdbSemanticSearch(query, igdb, reportProgress);
+          : await igdbSemanticSearch(query);
         if (!stale) setHits(r);
       }
       catch (e) { if (!stale) { setHits([]); setError(String(e)); } }
-      finally { if (!stale) { setSearching(false); setModelProgress(null); } }
-    }, 350);
+      finally { if (!stale) setSearching(false); }
+    }, 400);
     return () => { stale = true; clearTimeout(t); };
   }, [title, open]);
 
   const pick = async (hit: IgdbHit) => {
-    setOpen(false); setHits([]); setTitle(hit.name); setSearching(true); setModelProgress(null); setError("");
+    setOpen(false); setHits([]); setTitle(hit.name); setSearching(true); setError("");
     try {
       const [g, images] = await Promise.all([igdbDetails(hit.id, igdb), igdbImages(hit.id, igdb)]);
       setPickedImages(images);
@@ -136,7 +134,7 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
   };
 
   const submit = () => {
-    if (semanticQuery(title) !== null) { setError("Choose a game from the semantic search results before saving."); return; }
+    if (canSemanticSearch && semanticQuery(title) !== null) { setError("Choose a game from the semantic search results before saving."); return; }
     const issue = validateGame(title);
     if (issue) { setError(issue); return; }
     const safeStartedAt = startedAt > todayValue ? todayValue : startedAt;
@@ -222,22 +220,14 @@ export function AddGame({ onClose, onAdd, igdb, initial }: { onClose: () => void
                 value={title}
                 onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
                 onChange={(e) => { setTitle(e.target.value); setPicked(undefined); setOpen(true); }}
-                placeholder={canSearch ? "'Normal search' · '/ exact title' · '& ID' · '@ desc'" : "What are you playing?"}
+                placeholder={canSearch ? canSemanticSearch ? "'Normal search' · '/ exact title' · '& ID' · '@ desc'" : "'Normal search' · '/ exact title' · '& ID'" : "What are you playing?"}
               />
-              {!searching && <span className="igdb-hint">Use "/ &lt;title&gt;" for exact search or "@ &lt;description&gt;" for semantic search. The local model downloads on first use.</span>}
-              {modelProgress ? (
-                <div
-                  className="semantic-model-progress" role="status"
-                  aria-label={modelProgress.phase === "download" ? "Downloading the local semantic search model" : "Indexing game descriptions"}
-                >
-                  <span>
-                    {modelProgress.phase === "download"
-                      ? `Downloading local semantic model${modelProgress.percent === null ? "…" : ` · ${Math.round(modelProgress.percent)}%`}`
-                      : `Indexing games ${modelProgress.completed}/${modelProgress.total} · ${modelProgress.percent}%`}
-                  </span>
-                  <progress max={100} value={modelProgress.percent ?? undefined} />
-                </div>
-              ) : searching && <span className="igdb-hint">Searching IGDB… semantic matching runs locally.</span>}
+              {!searching && <span className="igdb-hint">
+                {canSearch && canSemanticSearch
+                  ? <>Use "/ &lt;title&gt;" for exact search or "@ &lt;description&gt;" for semantic search. The model and game index are bundled with the desktop app.</>
+                  : 'Use "/ <title>" for exact search.'}
+              </span>}
+              {searching && <span className="igdb-hint">Searching locally…</span>}
               {!canSearch && <span className="igdb-hint">{hasTauri ? "Add IGDB keys in Settings to auto-fill." : "IGDB lookup works in the desktop app only."}</span>}
               {open && hits.length > 0 && (
                 <div

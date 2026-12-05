@@ -1,5 +1,7 @@
 node_modules/
 dist/
+public/models/
+public/semantic/
 .env
 .DS_Store
 badges.zip

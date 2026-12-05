@@ -1,12 +1,13 @@
 # Lost in Sync — web build
 
-Lives in `web/` next to the offline app. **Nothing under `src/`, `src-tauri/` or the root config is modified.**
-At build time `vite.config.ts` swaps three offline modules for web versions:
+Lives in `web/` next to the desktop app. Shared UI uses web-specific adapters at build time; the web build excludes the desktop semantic-search model and catalog assets.
+At build time `vite.config.ts` swaps offline-only modules for web versions:
 
 | Offline module | Web replacement |
 |---|---|
 | `src/data/repository.ts` | `web/src/repository.web.ts` (IndexedDB + encrypted key vault) |
 | `src/data/igdb.ts` | `web/src/igdb.web.ts` (talks to the proxy instead of Tauri) |
+| `src/data/semantic-search.ts` | `web/src/semantic-search.web.ts` (semantic search disabled; no model or vector assets shipped) |
 | `src/features/settings-data.tsx` | `web/src/settings-data.web.tsx` (adds the Google Drive panel) |
 
 ## Run / build (from the project root)

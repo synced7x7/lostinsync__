@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev:desktop": "pnpm semantic:prepare && vite",
+    "build": "pnpm typecheck && pnpm semantic:prepare && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "tauri:dev": "tauri dev",
+    "semantic:prepare": "node scripts/prepare-semantic-assets.mjs",
+    "tauri:dev": "pnpm semantic:prepare && tauri dev",
     "tauri:build": "tauri build"
   },
   "dependencies": {

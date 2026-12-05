@@ -1,168 +1,87 @@
-import { IGDB_SEARCH_MAX_RESULTS, type IgdbCreds, type IgdbHit, type IgdbSemanticCandidate } from "./igdb";
-import { igdbSearch, igdbSemanticCandidatesCached } from "./igdb";
-import onnxWasmModuleUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
-import onnxWasmBinaryUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
+import type { IgdbHit } from "./igdb";
+import type { SemanticSearchResponse } from "./semantic-search-protocol";
 
-const MODEL = "Xenova/all-MiniLM-L6-v2";
-const BATCH_SIZE = 8;
+export { cosineSimilarity, rankSemanticCandidates, scoreSemanticCandidates } from "./semantic-search-ranking";
+export const semanticSearchEnabled = true;
 
-export type SemanticModelProgress = {
-  phase: "download" | "indexing";
-  percent: number | null;
-  file?: string;
-  completed?: number;
-  total?: number;
+type PendingSearch = {
+  resolve: (hits: IgdbHit[]) => void;
+  reject: (error: Error) => void;
 };
-type ProgressListener = (progress: SemanticModelProgress | null) => void;
 
-type Extractor = Awaited<ReturnType<typeof createExtractor>>;
-let extractorPromise: Promise<Extractor> | undefined;
-const candidateEmbeddings = new Map<number, Float32Array>();
-const progressListeners = new Set<ProgressListener>();
-let indexingPromise: Promise<void> | undefined;
+let worker: Worker | undefined;
+let nextRequestId = 0;
+let initialization: { resolve: () => void; reject: (error: Error) => void } | undefined;
+let initializationPromise: Promise<void> | undefined;
+const pendingSearches = new Map<number, PendingSearch>();
 
-function publishModelProgress(progress: SemanticModelProgress | null) {
-  for (const listener of progressListeners) listener(progress);
+function finishSearch(requestId: number, hits?: IgdbHit[], error?: Error) {
+  const pending = pendingSearches.get(requestId);
+  if (!pending) return;
+  pendingSearches.delete(requestId);
+  if (error) pending.reject(error);
+  else pending.resolve(hits ?? []);
 }
 
-function cacheCandidateEmbedding(id: number, embedding: Float32Array) {
-  candidateEmbeddings.delete(id);
-  candidateEmbeddings.set(id, embedding);
-  if (candidateEmbeddings.size > 600) candidateEmbeddings.delete(candidateEmbeddings.keys().next().value as number);
-}
-
-async function createExtractor() {
-  const { env, pipeline } = await import("@huggingface/transformers");
-  const wasm = env.backends.onnx.wasm;
-  if (!wasm) throw new Error("ONNX Runtime WebAssembly backend is unavailable.");
-  wasm.wasmPaths = { mjs: onnxWasmModuleUrl, wasm: onnxWasmBinaryUrl };
-  return pipeline("feature-extraction", MODEL, {
-    dtype: "q8",
-    progress_callback: (progress) => {
-      if (progress.status === "download") publishModelProgress({ phase: "download", percent: null, file: progress.file });
-      else if (progress.status === "progress_total") publishModelProgress({ phase: "download", percent: progress.progress });
-      else if (progress.status === "progress") publishModelProgress({ phase: "download", percent: progress.progress, file: progress.file });
-      else if (progress.status === "ready") publishModelProgress(null);
-    },
-  });
-}
-
-async function getExtractor(onModelProgress?: ProgressListener) {
-  if (onModelProgress) progressListeners.add(onModelProgress);
-  if (!extractorPromise) {
-    const pending = createExtractor();
-    extractorPromise = pending;
-    void pending.catch(() => {
-      if (extractorPromise === pending) extractorPromise = undefined;
-    });
-  }
-  try {
-    return await extractorPromise;
-  } finally {
-    if (onModelProgress) progressListeners.delete(onModelProgress);
-  }
-}
-
-async function embed(texts: string[], onModelProgress?: ProgressListener): Promise<Float32Array[]> {
-  const extractor = await getExtractor(onModelProgress);
-  const output = await extractor(texts, { pooling: "mean", normalize: true });
-  return output.tolist().map((row) => Float32Array.from(row as number[]));
-}
-
-function candidateText(game: IgdbSemanticCandidate) {
-  return [
-    game.name,
-    game.genres.join(", "),
-    game.themes.join(", "),
-    game.playerPerspectives.join(", "),
-    game.summary?.slice(0, 360),
-    game.storyline?.slice(0, 240),
-    game.platforms.join(", "),
-    game.developer,
-  ].filter(Boolean).join(". ").slice(0, 900);
-}
-
-async function cacheCandidateEmbeddings(games: IgdbSemanticCandidate[], onModelProgress?: ProgressListener) {
-  while (indexingPromise) await indexingPromise;
-  const pending = (async () => {
-    let completed = games.filter((game) => candidateEmbeddings.has(game.id)).length;
-    const missing = games.filter((game) => !candidateEmbeddings.has(game.id));
-    if (!missing.length) return;
-    onModelProgress?.({ phase: "indexing", percent: Math.round(completed / games.length * 100), completed, total: games.length });
-    for (let start = 0; start < missing.length; start += BATCH_SIZE) {
-      const batch = missing.slice(start, start + BATCH_SIZE);
-      const vectors = await embed(batch.map(candidateText), onModelProgress);
-      batch.forEach((game, index) => cacheCandidateEmbedding(game.id, vectors[index]));
-      completed += batch.length;
-      onModelProgress?.({ phase: "indexing", percent: Math.round(completed / games.length * 100), completed, total: games.length });
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+function getWorker(): Worker {
+  if (worker) return worker;
+  const instance = new Worker(new URL("./semantic-search.worker.ts", import.meta.url), { type: "module" });
+  instance.onmessage = (event: MessageEvent<SemanticSearchResponse>) => {
+    const message = event.data;
+    if (message.type === "ready") {
+      initialization?.resolve();
+      initialization = undefined;
+    } else if (message.type === "initialize-error") {
+      initialization?.reject(new Error(message.message));
+      initialization = undefined;
+      initializationPromise = undefined;
+    } else if (message.type === "result") {
+      if (import.meta.env.DEV && !message.cached) console.debug("Semantic-search cosine scores", message.cosineScores);
+      finishSearch(message.requestId, message.hits);
+    } else if (message.type === "cancelled") {
+      finishSearch(message.requestId, []);
+    } else {
+      finishSearch(message.requestId, undefined, new Error(message.message));
     }
-  })();
-  indexingPromise = pending;
-  try {
-    await pending;
-  } finally {
-    if (indexingPromise === pending) indexingPromise = undefined;
-  }
+  };
+  instance.onerror = (event) => {
+    const error = new Error(event.message || "The semantic search worker failed.");
+    for (const requestId of pendingSearches.keys()) finishSearch(requestId, undefined, error);
+    initialization?.reject(error);
+    initialization = undefined;
+    initializationPromise = undefined;
+    instance.terminate();
+    if (worker === instance) worker = undefined;
+  };
+  worker = instance;
+  return instance;
 }
 
 export function semanticQuery(value: string): string | null {
   return value.startsWith("@ ") ? value.slice(2).trim() : null;
 }
 
-export function cosineSimilarity(left: ArrayLike<number>, right: ArrayLike<number>): number {
-  const length = Math.min(left.length, right.length);
-  if (!length) return 0;
-  let dot = 0;
-  let leftNorm = 0;
-  let rightNorm = 0;
-  for (let i = 0; i < length; i++) {
-    dot += left[i] * right[i];
-    leftNorm += left[i] * left[i];
-    rightNorm += right[i] * right[i];
-  }
-  const denominator = Math.sqrt(leftNorm * rightNorm);
-  return denominator ? dot / denominator : 0;
+export function cleanSemanticQuery(value: string): string {
+  return value.trim().replace(/^@\s*/, "").trim();
 }
 
-export function rankSemanticCandidates(
-  candidates: IgdbSemanticCandidate[],
-  queryEmbedding: ArrayLike<number>,
-  embeddings: Map<number, Float32Array>,
-): IgdbHit[] {
-  return candidates
-    .map((game, order) => ({ game, order, score: cosineSimilarity(queryEmbedding, embeddings.get(game.id) ?? []) }))
-    .sort((a, b) => b.score - a.score || (b.game.rating ?? 0) - (a.game.rating ?? 0) || a.order - b.order)
-    .slice(0, IGDB_SEARCH_MAX_RESULTS)
-    .map(({ game }) => ({
-      id: game.id, name: game.name, releaseTs: game.releaseTs, developer: game.developer,
-      cover: game.cover, gameType: game.gameType,
-    }));
+export function warmSemanticSearch(): Promise<void> {
+  if (initializationPromise) return initializationPromise;
+  const instance = getWorker();
+  initializationPromise = new Promise<void>((resolve, reject) => {
+    initialization = { resolve, reject };
+    instance.postMessage({ type: "initialize" });
+  });
+  return initializationPromise;
 }
 
-export async function igdbSemanticSearch(
-  query: string,
-  credentials: IgdbCreds,
-  onModelProgress?: ProgressListener,
-): Promise<IgdbHit[]> {
-  const cleanQuery = query.trim();
+export async function igdbSemanticSearch(query: string): Promise<IgdbHit[]> {
+  const cleanQuery = cleanSemanticQuery(query);
   if (cleanQuery.length < 2) return [];
 
-  const [catalog, titleMatches] = await Promise.all([
-    igdbSemanticCandidatesCached(credentials),
-    igdbSearch(cleanQuery, credentials),
-  ]);
-  const candidates = new Map(catalog.map((game) => [game.id, game]));
-  for (const hit of titleMatches) {
-    if (!candidates.has(hit.id)) {
-      candidates.set(hit.id, {
-        ...hit, genres: [], themes: [], playerPerspectives: [], platforms: [],
-      });
-    }
-  }
-
-  const games = [...candidates.values()];
-  const [queryEmbedding] = await embed([cleanQuery], onModelProgress);
-  await cacheCandidateEmbeddings(games, onModelProgress);
-  return rankSemanticCandidates(games, queryEmbedding, candidateEmbeddings);
+  const requestId = ++nextRequestId;
+  return new Promise<IgdbHit[]>((resolve, reject) => {
+    pendingSearches.set(requestId, { resolve, reject });
+    getWorker().postMessage({ type: "search", requestId, query: cleanQuery });
+  });
 }
