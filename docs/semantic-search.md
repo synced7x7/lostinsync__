@@ -156,9 +156,9 @@ For each catalog game, ranking calculates:
 
 Filtering is based on cosine similarity, not the combined score:
 
-1. Discard candidates below the **0.46 sanity floor**.
+1. Discard candidates below the **0.48 sanity floor**.
 2. Keep at least the closest **6 eligible candidates**, even if they fall outside the relative band.
-3. Beyond the first 6, retain candidates within **0.04 cosine** of the best candidate.
+3. Beyond the first 6, retain candidates within **0.075 cosine** of the best candidate.
 4. Sort the remaining results by combined score, using IGDB rating as a tie-breaker.
 5. Return at most **15 results**.
 
@@ -192,7 +192,7 @@ Those operations are separate from embedding the semantic query. Semantic search
 | Model download fails | Preparation requires internet access if any required model file is missing. Retry once connectivity is restored. Runtime does not enable remote model downloads as a fallback. |
 | Catalog/vector asset is missing or malformed | Run `pnpm semantic:prepare`, then restart the desktop app. Verify both catalog files were generated together. |
 | Worker reports vector format/dimension mismatch | Regenerate the catalog vectors with the same model configuration as the bundled runtime, then rebuild the desktop app. |
-| Search returns fewer than six results or none | Only candidates at or above the 0.46 sanity floor are eligible; the six-result minimum applies only among those. Inspect the development cosine scores and confirm the current catalog is populated. |
+| Search returns fewer than six results or none | Only candidates at or above the 0.48 sanity floor are eligible; the six-result minimum applies only among those. Inspect the development cosine scores and confirm the current catalog is populated. |
 | Semantic syntax appears unavailable in the browser build | This is expected: semantic search is intentionally disabled outside the Tauri desktop app. |
 
 ## Tests and checks
