@@ -30,7 +30,7 @@ function createExtractor() {
   return import("@huggingface/transformers").then(({ env, pipeline }) => {
     const wasm = env.backends.onnx.wasm;
     if (!wasm) throw new Error("ONNX Runtime WebAssembly backend is unavailable.");
-    env.localModelPath = new URL("/models/", self.location.href).href;
+    env.localModelPath = "/models/";
     env.allowLocalModels = true;
     env.allowRemoteModels = false;
     wasm.wasmPaths = { mjs: onnxWasmModuleUrl, wasm: onnxWasmBinaryUrl };

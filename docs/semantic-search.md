@@ -102,7 +102,7 @@ public/
 
 `catalog-vectors.bin` stores little-endian 32-bit floats. Vector order matches the `games` array in `catalog-games.json`; the metadata also includes the model name and vector dimension. At runtime, the worker verifies the model identifier, metadata, duplicate IDs, and exact vector-file size before using the catalog.
 
-The app's worker sets Transformers.js to use `/models/` and disallows remote model loading. ONNX Runtime WebAssembly files are imported as local Vite assets. Thus the model and catalog are downloaded/generated during preparation, not during a user's search. If those local assets are missing or invalid, the worker reports an error instead of silently falling back to remote inference.
+The app's worker sets Transformers.js to use `/models/` and disallows remote model loading. ONNX Runtime WebAssembly files are imported as local Vite assets. The root Vite config emits workers as ES modules so the worker's code-split dynamic imports are valid in production builds. Thus the model and catalog are downloaded/generated during preparation, not during a user's search. If those local assets are missing or invalid, the worker reports an error instead of silently falling back to remote inference.
 
 ### Prepare or refresh assets
 
