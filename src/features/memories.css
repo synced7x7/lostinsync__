@@ -7,6 +7,12 @@
     animation: memories-arrive .6s ease both
 }
 
+.memories-mode-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 3px 14px }
+.memories-mode-bar > span { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font: 700 10px/1.2 "DM Mono", monospace; letter-spacing: .14em }
+.memories-mode-bar > span svg { color: var(--memory-rose) }
+.memories-mode-bar button { display: inline-flex; align-items: center; gap: 9px; padding: 11px 15px; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line)); border-radius: 999px; color: var(--text); background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 17%, var(--panel)), color-mix(in srgb, var(--cyan) 9%, var(--panel))); box-shadow: 0 8px 25px rgba(0, 0, 0, .18); font: 700 10px/1 "DM Mono", monospace; letter-spacing: .08em; transition: transform .2s, border-color .2s, box-shadow .2s }
+.memories-mode-bar button:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 12px 30px color-mix(in srgb, var(--accent) 15%, transparent) }
+
 .memories-hero {
     min-height: 278px;
     position: relative;
@@ -190,6 +196,7 @@
 }
 
 @media (max-width: 650px) {
+    .memories-mode-bar button { padding: 10px 12px; font-size: 9px }
     .memories-hero { min-height: 0; align-items: flex-start; padding: 25px 20px; flex-direction: column }
     .memories-hero__icon { width: 41px; height: 41px; margin-bottom: 13px }
     .memories-hero__count { position: absolute; right: 22px; bottom: 22px; min-width: 80px; padding: 11px 13px }

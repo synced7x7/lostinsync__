@@ -293,7 +293,12 @@ function App() {
         />
       )}{" "}
       {view === "trophies" && <TrophiesView data={data} />}{" "}
-      {view === "memories" && <MemoriesView games={data.games} openGame={openGame} />}{" "}
+      {view === "memories" && (
+        <MemoriesView
+          games={data.games}
+          openGame={openGame}
+        />
+      )}{" "}
       {view === "stats" && <Suspense fallback={null}><StatsView data={data} /></Suspense>}
       {view === "details" && routeDiscoverId && (
         <DiscoverGameDetails

@@ -172,7 +172,7 @@ function DeleteSection({ data, update }: Props) {
   const [notice, setNotice] = useState<Notice>();
   const games = data.games.length, cols = (data.collections ?? []).length;
   const wipe = () => {
-    update({ ...data, games: [], collections: [], profile: { ...data.profile, topFive: [] } });
+    update({ ...data, games: [], collections: [], yearlyRecaps: {}, profile: { ...data.profile, topFive: [] } });
     setAsking(false);
     setNotice({ kind: "success", text: `Library deleted: ${games} games and ${cols} collections removed. Your profile and settings were kept.` });
   };

@@ -60,7 +60,8 @@ export type AppSettings = {
 };
 export type CollectionItem = { igdbId?: number; gameId?: string; name: string; cover?: string };
 export type Collection = { id: string; name: string; description?: string; items: CollectionItem[]; image?: string;};
-export type AppData = { games: Game[]; profile: Profile; settings: AppSettings; collections?: Collection[] };
+export type YearlyRecapNote = { gameId?: string; note?: string };
+export type AppData = { games: Game[]; profile: Profile; settings: AppSettings; collections?: Collection[]; yearlyRecaps?: Record<string, YearlyRecapNote> };
 export function validateGame(title: string): string | null {
   if (title.trim().length < 2) return "Enter a game title with at least two characters.";
   return null;
@@ -74,6 +75,7 @@ export function formatPlaytime(seconds: number): string | null {
 export const defaultData: AppData = {
   games: [],
   collections: [],
+  yearlyRecaps: {},
   profile: { displayName: "Player One", bio: "Building a life in games.", accent: "#9b8cff" },
   settings: {
     theme: DEFAULT_THEME,

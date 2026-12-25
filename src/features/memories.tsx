@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  ArrowUpRight,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -18,6 +19,7 @@ import {
 import type { Game } from "../domain/game";
 import { formatPlaytime } from "../domain/game";
 import { getMemories, type GameMemory, type MemoryKind } from "../domain/memories";
+import { YearlyRecapExperience } from "./yearly-recap";
 import "./memories.css";
 
 const EVENT_COPY: Record<MemoryKind, { label: string; icon: typeof Play; className: string }> = {
@@ -95,8 +97,12 @@ function MemoryCard({
   );
 }
 
-export function MemoriesView({ games, openGame }: { games: Game[]; openGame: (id: string) => void }) {
+export function MemoriesView({ games, openGame }: {
+  games: Game[];
+  openGame: (id: string) => void;
+}) {
   const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [showYearlyRecap, setShowYearlyRecap] = useState(false);
   const memories = useMemo(() => getMemories(games, selectedDate), [games, selectedDate]);
   const groups = useMemo(() => MEMORY_SECTIONS.map((section) => ({
     ...section,
@@ -116,7 +122,19 @@ export function MemoriesView({ games, openGame }: { games: Game[]; openGame: (id
   };
 
   return (
-    <section className="memories-page">
+    <>
+      {showYearlyRecap && (
+        <YearlyRecapExperience
+          games={games}
+          onClose={() => setShowYearlyRecap(false)}
+          onOpenGame={openGame}
+        />
+      )}
+      <section className="memories-page">
+      <div className="memories-mode-bar">
+        <span><CalendarDays size={14} /> ON THIS DAY</span>
+        <button type="button" onClick={() => setShowYearlyRecap(true)}><Sparkles size={15} /> ENTER GAMING YEARS <ArrowUpRight size={15} /></button>
+      </div>
       <header className="memories-hero" style={featuredImage ? { backgroundImage: `linear-gradient(90deg, rgba(10, 7, 17, .96) 0%, rgba(12, 8, 20, .84) 48%, rgba(12, 8, 20, .34) 100%), url("${featuredImage}")` } : undefined}>
         <div className="memories-hero__ornament" aria-hidden="true"><span>✦</span></div>
         <div className="memories-hero__content">
@@ -170,6 +188,7 @@ export function MemoriesView({ games, openGame }: { games: Game[]; openGame: (id
       )}
 
       <footer className="memories-footnote"><span /> Every game has a story. This is yours. <span /></footer>
-    </section>
+      </section>
+    </>
   );
 }
