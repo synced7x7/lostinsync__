@@ -87,16 +87,7 @@ function Sidebar({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            className="sidebar-toggle"
-            onClick={() => setIsOpen((prev) => !prev)}
-            title={isOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-label={isOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-expanded={isOpen}
-          >
-            {isOpen ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
-          </button>
+      
         </div>
 
         <div className="profile-mini" title={data.profile.displayName}>
