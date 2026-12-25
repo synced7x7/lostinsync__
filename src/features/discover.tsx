@@ -88,6 +88,11 @@ const stubGame = (id: number): IgdbGame => {
 
 /* ============================ discover home ============================ */
 const discoverSession: { search: string; results: IgdbHit[] } = { search: "", results: [] };
+const searchIgdb = (value: string, credentials: IgdbCreds) => {
+  const query = semanticAvailable ? semanticQuery(value) : null;
+  return query === null ? igdbSearch(value, credentials) : igdbSemanticSearch(query);
+};
+
 export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: () => void }) {
   const credentials: IgdbCreds = { clientId: data.settings.igdbClientId ?? "", clientSecret: data.settings.igdbClientSecret ?? "" };
   const location = useLocation();
@@ -135,10 +140,7 @@ export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: 
     setSearching(true);
     try {
       setError("");
-      const query = semanticAvailable ? semanticQuery(search) : null;
-      const results = query === null
-        ? await igdbSearch(search, credentials)
-        : await igdbSemanticSearch(query);
+      const results = await searchIgdb(search, credentials);
       if (generation === searchGeneration.current) setSearchResults(results);
     }
     catch (reason) {
@@ -179,6 +181,82 @@ export function DiscoverView({ data, saveScroll }: { data: AppData; saveScroll: 
         if (!games) return <FeedSkeleton key={item.key} title={item.title} tone={item.tone} />;
         return games.length ? <FeedSection key={item.key} section={item} games={games} openGame={openGame} onViewAll={() => navigate(`/discover?feed=${item.key}`)} /> : null;
       })}
+    </div>
+  );
+}
+
+export function GlobalSearch({ credentials, onOpenGame }: {
+  credentials: IgdbCreds;
+  onOpenGame: (id: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [results, setResults] = useState<IgdbHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState("");
+  const generation = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey) && !event.altKey) {
+        event.preventDefault();
+        setOpen(true);
+      } else if (event.key === "Escape" && open) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: MouseEvent) => {
+      if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [open]);
+
+  const runSearch = async () => {
+    if (!search.trim()) return;
+    if (!credentials.clientId || !credentials.clientSecret) {
+      setError("Add your IGDB credentials in Settings to search.");
+      return;
+    }
+    const request = ++generation.current;
+    setSearching(true);
+    setError("");
+    try {
+      const found = await searchIgdb(search, credentials);
+      if (request === generation.current) setResults(found);
+    } catch (reason) {
+      if (request === generation.current) setError(reason instanceof Error ? reason.message : "Search failed.");
+    } finally {
+      if (request === generation.current) setSearching(false);
+    }
+  };
+
+  if (!open) return null;
+  return (
+    <div className="global-search" ref={box}>
+      <DiscoverSearch
+        value={search}
+        onChange={setSearch}
+        onSubmit={() => void runSearch()}
+        busy={searching}
+        results={results}
+        onPick={(game) => {
+          seedGame(game);
+          prefetchGame(game.id);
+          onOpenGame(game.id);
+        }}
+        global
+        open
+        onOpenChange={setOpen}
+      />
+      {error && <div className="global-search-error" role="alert">{error}</div>}
     </div>
   );
 }
@@ -261,11 +339,14 @@ function AnticipatedHero({ games, openGame, onViewAll }: { games?: IgdbDiscoverG
   );
 }
 
-function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick }: {
+function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick, global = false, open: controlledOpen, onOpenChange }: {
   value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean;
   results: IgdbHit[]; onPick: (game: IgdbHit) => void;
+  global?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
   const [visibleCount, setVisibleCount] = useState(IGDB_SEARCH_PAGE_SIZE);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -303,23 +384,24 @@ function DiscoverSearch({ value, onChange, onSubmit, busy, results, onPick }: {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
-      if ((e.key === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)) { e.preventDefault(); setOpen(true); }
-      else if (e.key === "Escape") setOpen(false);
+      if (!global && e.key === "/" && !typing) { e.preventDefault(); setOpen(true); }
+      else if (e.key === "Escape" && open) setOpen(false);
     };
-    const down = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const down = (e: MouseEvent) => { if (open && box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     window.addEventListener("keydown", key);
     document.addEventListener("mousedown", down);
     return () => { window.removeEventListener("keydown", key); document.removeEventListener("mousedown", down); };
-  }, []);
+  }, [global, open, setOpen]);
 
   return (
-    <div className={`dsearch${open ? " open" : ""}`} ref={box}>
+    <div className={`dsearch${open ? " open" : ""}${global ? " dsearch-global" : ""}`} ref={box} role={global ? "search" : undefined}>
       <div className="dsearch-bar">
         <button className="dsearch-icon" onClick={() => (open ? submitNow() : setOpen(true))} aria-label="Search the database" title="Search (/ or Ctrl+K)">
           <Search size={18} />
         </button>
         <input
           ref={input} value={value} tabIndex={open ? 0 : -1}
+          aria-label={global ? "Global game search" : "Search games"}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submitNow()}
           placeholder={semanticAvailable ? '/ <title> exact match, & <id> IGDB ID, @ <desc> semantic' : '/ <title> exact match, & <id> IGDB ID'}

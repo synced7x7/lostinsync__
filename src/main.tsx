@@ -67,8 +67,7 @@ import { SettingsView } from "./features/settings";
 import { AboutView } from "./features/about";
 import { TrophiesView } from "./features/trophies";
 import { MemoriesView } from "./features/memories";
-import { DiscoverView } from "./features/discover";
-import { DiscoverGameDetails } from "./features/discover";
+import { DiscoverGameDetails, DiscoverView, GlobalSearch } from "./features/discover";
 import { hasTauri, igdbDetailsCached, igdbExternalGamesCached, type IgdbExternalGame, type IgdbGame } from "./data/igdb";
 import { semanticSearchEnabled, warmSemanticSearch } from "./data/semantic-search";
 import { GAME_TYPES, UNSET_TYPE, matchesGameType } from "./domain/gametype";
@@ -263,6 +262,13 @@ function App() {
       onNavigate={setView}
       error={error}
     >
+      <GlobalSearch
+        credentials={{ clientId: data.settings.igdbClientId ?? "", clientSecret: data.settings.igdbClientSecret ?? "" }}
+        onOpenGame={(id) => {
+          saveCurrentScroll();
+          navigate(`/details?igdb=${id}`);
+        }}
+      />
       {view === "dashboard" && <Dashboard data={data} update={update} openLibrary={(status) => {
         librarySession.prefs = { ...(librarySession.prefs ?? libraryDefaults(data.settings)), filter: status, gameType: "All", favoritesOnly: false };
         librarySession.query = "";

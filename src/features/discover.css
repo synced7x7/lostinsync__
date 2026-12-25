@@ -44,6 +44,10 @@
 
 /* compact search: a glass icon in the page header that expands into a pill */
 .dsearch { position: relative; z-index: 40; margin-left: auto; margin-top: -60px; translate: 70px 60px; }
+.global-search { position: fixed; z-index: 1000; top: 20px; right: 28px; }
+.dsearch-global { position: relative; z-index: 1000; margin: 0; translate: none; }
+.dsearch-global .dsearch-bar { background: rgba(20, 18, 42, .88); backdrop-filter: blur(14px); }
+.global-search-error { width: min(440px, 78vw); margin-top: 8px; padding: 10px 14px; border: 1px solid rgba(240, 138, 181, .2); border-radius: 10px; background: rgba(20, 18, 42, .97); color: #ffafc8; font-size: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .4); }
 .dsearch-bar {
   display: flex; align-items: center; gap: 4px; height: 44px; width: 44px; overflow: hidden;
   border-radius: 22px; border: 1px solid rgba(255, 255, 255, .14);
@@ -93,6 +97,12 @@
 @keyframes dsearchPop { from { opacity: 0; transform: translateY(-6px) scale(.97) } to { opacity: 1; transform: none } }
 @keyframes dsearchIn { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 @keyframes dsearchSpin { to { transform: rotate(360deg) } }
+
+@media (max-width: 650px) {
+  .global-search { top: 12px; right: 12px; }
+  .dsearch-global.open .dsearch-bar { width: min(440px, calc(100vw - 24px)); }
+  .dsearch-global .dsearch-pop, .global-search-error { width: min(440px, calc(100vw - 24px)); }
+}
 
 /* ----- Most Anticipated hero ----- */
 .hero-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
