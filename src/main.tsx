@@ -54,7 +54,7 @@ import "./style.css";
 import { Empty, formatDate, TrophyToggle, StarRating } from "./components/shared";
 import { StoreIcon } from "./components/store-icons";
 import { storeLabel, storeLinksFromExternal } from "./domain/store-links";
-import { AppLayout } from "./components/layout";
+import { AppLayout, BootSplash } from "./components/layout";
 import { Dashboard } from "./features/dashboard";
 import { RandomPicker } from "./features/random-picker";
 import { AddGame } from "./features/library-components";
@@ -102,6 +102,7 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | undefined>(routeGameId);
   const [libraryFocusId, setLibraryFocusId] = useState<string>();
   const [loading, setLoading] = useState(true);
+  const [bootDismissed, setBootDismissed] = useState(false);
   const [discoverGame, setDiscoverGame] = useState<IgdbGame>();
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [error, setError] = useState("");
@@ -155,7 +156,7 @@ function App() {
       window.removeEventListener("keydown", onFirstInteraction);
     };
   }, []);
-  useEffect(() => { applyTheme(data.settings.theme); }, [data.settings.theme]);
+  useLayoutEffect(() => { applyTheme(data.settings.theme); }, [data.settings.theme]);
   useEffect(() => {
     if (location.pathname === "/profile") navigate("/");
   }, [location.pathname, navigate]);
@@ -187,6 +188,12 @@ function App() {
       )
       .finally(() => setLoading(false));
   }, []);
+  useEffect(() => {
+    if (loading) return;
+    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 520;
+    const timer = window.setTimeout(() => setBootDismissed(true), delay);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -249,18 +256,14 @@ function App() {
     navigate(`/details?game=${encodeURIComponent(id)}`);
   };
   if (loading)
-    return (
-      <div className="boot">
-        <Sparkles size={30} />
-        <span>Preparing your library...</span>
-      </div>
-    );
+    return <BootSplash />;
   return (
     <AppLayout
       data={data}
       view={view}
       onNavigate={setView}
       error={error}
+      bootExiting={!bootDismissed}
     >
       <GlobalSearch
         credentials={{ clientId: data.settings.igdbClientId ?? "", clientSecret: data.settings.igdbClientSecret ?? "" }}

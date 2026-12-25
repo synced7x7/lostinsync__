@@ -1,25 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { GitBranch, Layers, X } from "lucide-react";
-import { igdbSeriesCached, type IgdbCreds, type SeriesData } from "../data/igdb";
+import { igdbSeriesCached, watchIgdbSeries, type IgdbCreds, type SeriesData, type SeriesProgress } from "../data/igdb";
 
 type T = {
     cols: Map<number, SeriesData["collections"][number]>;
     kids: Map<number, number[]>;
     gm: Map<number, SeriesData["games"][number]>;
     roots: number[];
+    complete: boolean;
 };
 
 function Node({ id, t, current, depth = 0, onOpenGame }: { id: number; t: T; current: number; depth?: number; onOpenGame?: (id: number) => void }) {
     const c = t.cols.get(id);
     if (!c || depth > 5) return null;
-    const games = (c.games ?? [])
+    const gameIds = c.games ?? [];
+    const games = gameIds
         .map((g) => t.gm.get(g))
         .filter((g): g is SeriesData["games"][number] => !!g)
         .sort((a, b) => (a.releaseTs ?? 9e12) - (b.releaseTs ?? 9e12));
+    const loadingIds = t.complete ? [] : gameIds.filter((gameId) => !t.gm.has(gameId));
     return (
         <li>
-            <div className="tree-col"><Layers size={14} />{c.name}<small>{games.length} games</small></div>
+            <div className="tree-col"><Layers size={14} />{c.name}<small>{games.length}{loadingIds.length ? ` / ${gameIds.length}` : ""} games</small></div>
             <ul>
                 {(t.kids.get(id) ?? []).map((s) => <Node key={s} id={s} t={t} current={current} depth={depth + 1} onOpenGame={onOpenGame} />)}
                 {games.map((g) => (
@@ -44,27 +47,39 @@ function Node({ id, t, current, depth = 0, onOpenGame }: { id: number; t: T; cur
                         </div>
                     </li>
                 ))}
+                {loadingIds.map((gameId) => (
+                    <li key={gameId}>
+                        <div className="tree-game tree-game-loading" aria-label="Loading game">
+                            <i />
+                            <span>Loading game…</span>
+                        </div>
+                    </li>
+                ))}
             </ul>
         </li>
     );
 }
 
 function SeriesModal({ igdbId, creds, onClose, onOpenGame }: { igdbId: number; creds: IgdbCreds; onClose: () => void; onOpenGame?: (id: number) => void }) {
-    const [data, setData] = useState<SeriesData>();
+    const [data, setData] = useState<SeriesProgress>();
     const [err, setErr] = useState("");
     useEffect(() => {
         let cancelled = false;
         setData(undefined);
         setErr("");
-        igdbSeriesCached(igdbId, creds)
+        const request = watchIgdbSeries(igdbId, creds, (progress) => {
+            if (!cancelled) setData(progress);
+        });
+        request.promise
             .then((next) => {
-                if (!cancelled) setData(next);
+                if (!cancelled) setData({ ...next, complete: true });
             })
             .catch((e) => {
                 if (!cancelled) setErr(String(e));
             });
         return () => {
             cancelled = true;
+            request.unsubscribe();
         };
     }, [igdbId, creds.clientId, creds.clientSecret]);
     const t = useMemo<T | null>(() => {
@@ -77,6 +92,7 @@ function SeriesModal({ igdbId, creds, onClose, onOpenGame }: { igdbId: number; c
             gm: new Map(data.games.map((g) => [g.id, g])),
             kids,
             roots: data.collections.filter((c) => !isChild.has(c.id)).map((c) => c.id),
+            complete: data.complete,
         };
     }, [data]);
 
@@ -89,10 +105,11 @@ function SeriesModal({ igdbId, creds, onClose, onOpenGame }: { igdbId: number; c
                 </div>
                 {!data && !err && <p className="muted">Loading series…</p>}
                 {err && <p className="error">{err}</p>}
-                {t && t.roots.length === 0 && <p className="muted">IGDB has no series for this game.</p>}
+                {t && t.complete && t.roots.length === 0 && <p className="muted">IGDB has no series for this game.</p>}
                 {t && t.roots.length > 0 && (
                     <ul className="tree">{t.roots.map((r) => <Node key={r} id={r} t={t} current={igdbId} onOpenGame={onOpenGame} />)}</ul>
                 )}
+                {data && !data.complete && <p className="muted series-loading">Loading remaining series…</p>}
             </div>
         </div>,
         document.body

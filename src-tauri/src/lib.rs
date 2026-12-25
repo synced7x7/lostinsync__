@@ -4,7 +4,7 @@ use rusqlite::{ Connection, OptionalExtension, params };
 use serde::Serialize;
 use std::sync::Mutex;
 use std::time::{ Duration, Instant };
-use tauri::Manager;
+use tauri::{ Emitter, Manager };
 use serde_json::{ json, Value };
 use std::collections::{ HashMap, HashSet };
 use std::hash::{ Hash, Hasher };
@@ -1286,14 +1286,84 @@ fn idlist(v: &[i64]) -> String {
         .join(",")
 }
 
+fn emit_igdb_series_progress(
+    app: &tauri::AppHandle,
+    event: &str,
+    collections: &[Value],
+    relations: &[(i64, i64)],
+    games: &[Value],
+    complete: bool
+) -> Result<(), String> {
+    app.emit(event, json!({
+        "collections": collections,
+        "relations": relations,
+        "games": games,
+        "complete": complete,
+    }))
+    .map_err(|e| e.to_string())
+}
+
+async fn fetch_igdb_series_games(
+    auth: &IgdbAuth,
+    app: &tauri::AppHandle,
+    event: &str,
+    pace: bool,
+    client_id: &str,
+    client_secret: &str,
+    types: Option<&[i64]>,
+    new_collections: &[Value],
+    collections: &[Value],
+    relations: &[(i64, i64)],
+    games: &mut Vec<Value>,
+    seen_games: &mut HashSet<i64>
+) -> Result<(), String> {
+    let filt = match types {
+        Some(t) if !t.is_empty() => format!(" & (game_type = ({}) | game_type = null)", idlist(t)),
+        _ => String::new(),
+    };
+    let mut gids = vec![];
+    for collection in new_collections {
+        for game in collection["games"].as_array().cloned().unwrap_or_default() {
+            if let Some(id) = game.as_i64() {
+                if seen_games.insert(id) {
+                    gids.push(id);
+                }
+            }
+        }
+    }
+
+    for chunk in gids.chunks(500) {
+        let query = format!(
+            "fields name,first_release_date,cover.image_id,game_type; where id = ({}){}; limit 500;",
+            idlist(chunk),
+            filt
+        );
+        let rows = igdb_post_paced(auth, pace, "games", query, client_id, client_secret).await?;
+        for row in rows.as_array().cloned().unwrap_or_default() {
+            games.push(json!({
+                "id": row["id"],
+                "name": row["name"],
+                "releaseTs": row["first_release_date"],
+                "gameType": row["game_type"],
+                "cover": row["cover"]["image_id"].as_str().map(|image_id| img(image_id, "cover_big_2x")),
+            }));
+        }
+        emit_igdb_series_progress(app, event, collections, relations, games, false)?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn igdb_series(
+    app: tauri::AppHandle,
     auth: tauri::State<'_, IgdbAuth>,
     id: i64,
     client_id: String,
     client_secret: String,
-    types: Option<Vec<i64>>
+    types: Option<Vec<i64>>,
+    request_id: String
 ) -> Result<Value, String> {
+    let event = format!("igdb-series-progress:{request_id}");
     let pace = types.is_some();
     let g = igdb_post_paced(
         &auth,
@@ -1313,11 +1383,41 @@ async fn igdb_series(
         )
         .unwrap_or_default();
     if start.is_empty() {
+        emit_igdb_series_progress(&app, &event, &[], &[], &[], true)?;
         return Ok(json!({ "collections": [], "relations": [], "games": [] }));
     }
 
     let mut relations: Vec<(i64, i64)> = vec![]; // (parent, child)
     let mut known: HashSet<i64> = start.iter().cloned().collect();
+    let initial_collections = igdb_post_paced(
+        &auth,
+        pace,
+        "collections",
+        format!("fields name,games; where id = ({}); limit 500;", idlist(&start)),
+        &client_id,
+        &client_secret
+    ).await?
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let mut collections = initial_collections.clone();
+    let mut games: Vec<Value> = vec![];
+    let mut seen_games = HashSet::new();
+    emit_igdb_series_progress(&app, &event, &collections, &relations, &games, false)?;
+    fetch_igdb_series_games(
+        &auth,
+        &app,
+        &event,
+        pace,
+        &client_id,
+        &client_secret,
+        types.as_deref(),
+        &initial_collections,
+        &collections,
+        &relations,
+        &mut games,
+        &mut seen_games
+    ).await?;
 
     // 1) climb up to the top-level series
     let mut frontier = start.clone();
@@ -1331,6 +1431,7 @@ async fn igdb_series(
         );
         let rows = igdb_post_paced(&auth, pace, "collection_relations", q, &client_id, &client_secret).await?;
         frontier = vec![];
+        let mut discovered = vec![];
         for r in rows.as_array().cloned().unwrap_or_default() {
             if
                 let (Some(p), Some(c)) = (
@@ -1343,9 +1444,37 @@ async fn igdb_series(
                 }
                 if known.insert(p) {
                     frontier.push(p);
+                    discovered.push(p);
                 }
             }
         }
+        if !discovered.is_empty() {
+            let new_collections = igdb_post_paced(
+                &auth,
+                pace,
+                "collections",
+                format!("fields name,games; where id = ({}); limit 500;", idlist(&discovered)),
+                &client_id,
+                &client_secret
+            ).await?;
+            let new_collections = new_collections.as_array().cloned().unwrap_or_default();
+            collections.extend(new_collections.clone());
+            fetch_igdb_series_games(
+                &auth,
+                &app,
+                &event,
+                pace,
+                &client_id,
+                &client_secret,
+                types.as_deref(),
+                &new_collections,
+                &collections,
+                &relations,
+                &mut games,
+                &mut seen_games
+            ).await?;
+        }
+        emit_igdb_series_progress(&app, &event, &collections, &relations, &games, false)?;
     }
 
     // 2) walk back down through every sub-series
@@ -1360,6 +1489,7 @@ async fn igdb_series(
         );
         let rows = igdb_post_paced(&auth, pace, "collection_relations", q, &client_id, &client_secret).await?;
         frontier = vec![];
+        let mut discovered = vec![];
         for r in rows.as_array().cloned().unwrap_or_default() {
             if
                 let (Some(p), Some(c)) = (
@@ -1372,60 +1502,41 @@ async fn igdb_series(
                 }
                 if known.insert(c) {
                     frontier.push(c);
+                    discovered.push(c);
                 }
             }
         }
-    }
-
-    // 3) collection names + their game ids
-    let all: Vec<i64> = known.iter().cloned().collect();
-    let cols = igdb_post_paced(
-        &auth,
-        pace,
-        "collections",
-        format!("fields name,games; where id = ({}); limit 500;", idlist(&all)),
-        &client_id,
-        &client_secret
-    ).await?;
-
-    let filt = match &types {
-        Some(t) if !t.is_empty() => format!(" & (game_type = ({}) | game_type = null)", idlist(t)),
-        _ => String::new(),
-    };
-
-    // 4) game details
-    let mut gids: Vec<i64> = vec![];
-    for c in cols.as_array().cloned().unwrap_or_default() {
-        for x in c["games"].as_array().cloned().unwrap_or_default() {
-            if let Some(i) = x.as_i64() {
-                if !gids.contains(&i) {
-                    gids.push(i);
-                }
-            }
+        if !discovered.is_empty() {
+            let new_collections = igdb_post_paced(
+                &auth,
+                pace,
+                "collections",
+                format!("fields name,games; where id = ({}); limit 500;", idlist(&discovered)),
+                &client_id,
+                &client_secret
+            ).await?;
+            let new_collections = new_collections.as_array().cloned().unwrap_or_default();
+            collections.extend(new_collections.clone());
+            fetch_igdb_series_games(
+                &auth,
+                &app,
+                &event,
+                pace,
+                &client_id,
+                &client_secret,
+                types.as_deref(),
+                &new_collections,
+                &collections,
+                &relations,
+                &mut games,
+                &mut seen_games
+            ).await?;
         }
-    }
-    let mut games: Vec<Value> = vec![];
-    for chunk in gids.chunks(500) {
-        let q = format!(
-            "fields name,first_release_date,cover.image_id,game_type; where id = ({}){}; limit 500;",
-            idlist(chunk),
-            filt
-        );
-        let rows = igdb_post_paced(&auth, pace, "games", q, &client_id, &client_secret).await?;
-        for r in rows.as_array().cloned().unwrap_or_default() {
-            games.push(
-                json!({
-                "id": r["id"],
-                "name": r["name"],
-                "releaseTs": r["first_release_date"],
-                "gameType": r["game_type"],
-                "cover": r["cover"]["image_id"].as_str().map(|i| img(i, "cover_big_2x")),
-            })
-            );
-        }
+        emit_igdb_series_progress(&app, &event, &collections, &relations, &games, false)?;
     }
 
-    Ok(json!({ "collections": cols, "relations": relations, "games": games }))
+    emit_igdb_series_progress(&app, &event, &collections, &relations, &games, true)?;
+    Ok(json!({ "collections": collections, "relations": relations, "games": games }))
 }
 
 fn qstr(s: &str) -> String {

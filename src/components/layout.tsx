@@ -15,12 +15,14 @@ export function AppLayout({
   view,
   onNavigate,
   error,
+  bootExiting = false,
   children,
 }: {
   data: AppData;
   view: View;
   onNavigate: (view: View) => void;
   error: string;
+  bootExiting?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -35,6 +37,52 @@ export function AppLayout({
         )}
         <div className="page">{children}</div>
       </main>
+      {bootExiting && <BootSplash exiting />}
+    </div>
+  );
+}
+
+export function BootSplash({ exiting = false }: { exiting?: boolean }) {
+  return (
+    <div
+      className={`boot-splash${exiting ? " boot-splash--exiting" : ""}`}
+      role={exiting ? undefined : "status"}
+      aria-live={exiting ? undefined : "polite"}
+      aria-hidden={exiting || undefined}
+    >
+      <div className="boot-splash__content">
+        <div className="boot-splash__emblem" aria-hidden="true">
+          <svg className="boot-splash__art" viewBox="0 0 320 320" fill="none">
+            <circle className="boot-splash__halo" cx="160" cy="160" r="126" />
+            <g className="boot-splash__orbit-rotator">
+              <ellipse className="boot-splash__orbit" cx="160" cy="160" rx="111" ry="49" transform="rotate(-31 160 160)" />
+              <circle className="boot-splash__orbit-point" cx="160" cy="111" r="3.5" />
+            </g>
+            <g className="boot-splash__orbit-rotator boot-splash__orbit-rotator--reverse">
+              <ellipse className="boot-splash__orbit boot-splash__orbit--fine" cx="160" cy="160" rx="82" ry="119" transform="rotate(34 160 160)" />
+              <circle className="boot-splash__orbit-point boot-splash__orbit-point--cyan" cx="160" cy="41" r="2.5" />
+            </g>
+            <path className="boot-splash__constellation" d="M55 92 71 83 81 98M239 224l13 8 14-11M67 232l9-7 9 9" />
+            <circle className="boot-splash__star" cx="55" cy="92" r="2" />
+            <circle className="boot-splash__star boot-splash__star--late" cx="266" cy="221" r="2" />
+            <circle className="boot-splash__star boot-splash__star--late" cx="85" cy="234" r="1.5" />
+          </svg>
+          <span className="boot-splash__logo-frame">
+            <img src={logo} alt="" />
+          </span>
+        </div>
+        <div className="boot-splash__wordmark">
+          <span className="boot-splash__eyebrow"><i /> PERSONAL GAME ARCHIVE <i /></span>
+          <h1><span>LOST</span><i>IN</i><span>SYNC</span></h1>
+          <p>Every game has a story.</p>
+        </div>
+        <div className="boot-splash__loading">
+          <span className="boot-splash__loading-dot" />
+          <span>Gathering your library</span>
+        </div>
+        <div className="boot-splash__track" aria-hidden="true"><span /></div>
+      </div>
+      <span className="boot-splash__footnote" aria-hidden="true">LOCAL FIRST <i /> YOURS TO KEEP</span>
     </div>
   );
 }

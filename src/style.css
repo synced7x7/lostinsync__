@@ -1501,18 +1501,281 @@ nav {
     z-index: 4
 }
 
-.boot {
-    height: 100vh;
+.boot-splash {
+    --boot-accent: var(--accent, #a495ff);
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
     display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 12px;
-    color: var(--muted);
-    font-size: 12px
+    place-items: center;
+    overflow: hidden;
+    isolation: isolate;
+    color: var(--text, #f5f4fb);
+    background:
+        radial-gradient(ellipse at 50% 43%, color-mix(in srgb, var(--bg-glow-1, #28224f) 42%, transparent), transparent 47%),
+        radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--bg-glow-2, #102b3c) 48%, transparent), transparent 56%),
+        var(--bg, #090a12);
+    animation: boot-splash-in .75s ease-out both;
 }
 
-.boot svg {
-    color: var(--accent)
+.boot-splash::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    content: "";
+    pointer-events: none;
+    opacity: .32;
+    background-image:
+        radial-gradient(circle at 13% 22%, rgba(255, 255, 255, .55) 0 1px, transparent 1.7px),
+        radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--accent, #a495ff) 70%, transparent) 0 1px, transparent 1.8px),
+        radial-gradient(circle at 76% 77%, rgba(255, 255, 255, .5) 0 1px, transparent 1.7px),
+        radial-gradient(circle at 21% 82%, color-mix(in srgb, var(--cyan, #67d8e6) 65%, transparent) 0 1px, transparent 1.8px);
+}
+
+.boot-splash__content {
+    display: grid;
+    justify-items: center;
+    width: min(100% - 32px, 500px);
+    text-align: center;
+}
+
+.boot-splash__emblem {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: clamp(220px, 62vw, 292px);
+    aspect-ratio: 1;
+    margin-bottom: -8px;
+    animation: boot-emblem-in .95s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.boot-splash__art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.boot-splash__halo {
+    stroke: color-mix(in srgb, var(--accent, #a495ff) 18%, transparent);
+    stroke-width: 1;
+}
+
+.boot-splash__orbit {
+    stroke: color-mix(in srgb, var(--accent, #a495ff) 58%, transparent);
+    stroke-width: 1;
+    stroke-dasharray: 1 8;
+    stroke-linecap: round;
+}
+
+.boot-splash__orbit--fine {
+    stroke: color-mix(in srgb, var(--cyan, #67d8e6) 35%, transparent);
+    stroke-dasharray: 2 10;
+}
+
+.boot-splash__orbit-rotator {
+    transform-box: view-box;
+    transform-origin: 160px 160px;
+    animation: boot-orbit 24s linear infinite;
+}
+
+.boot-splash__orbit-rotator--reverse {
+    animation-direction: reverse;
+    animation-duration: 32s;
+}
+
+.boot-splash__orbit-point { fill: var(--boot-accent); }
+.boot-splash__orbit-point--cyan { fill: var(--cyan, #67d8e6); }
+
+.boot-splash__constellation {
+    stroke: color-mix(in srgb, var(--accent, #a495ff) 42%, transparent);
+    stroke-width: 1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.boot-splash__star {
+    fill: #fff;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: boot-star-pulse 2.8s ease-in-out infinite;
+}
+
+.boot-splash__star--late { animation-delay: 1.1s; }
+
+.boot-splash__logo-frame {
+    display: grid;
+    place-items: center;
+    width: 142px;
+    height: 142px;
+    border: 1px solid var(--line, rgba(255, 255, 255, .1));
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--bg, #090a12) 88%, transparent);
+    box-shadow: 0 0 0 8px var(--line-soft, rgba(164, 149, 255, .025));
+}
+
+.boot-splash__logo-frame img {
+    display: block;
+    width: 116px;
+    height: 116px;
+    object-fit: contain;
+    animation: boot-logo-in 1s cubic-bezier(.16, 1, .3, 1) .08s both;
+}
+
+.boot-splash__wordmark {
+    animation: boot-type-in .8s cubic-bezier(.16, 1, .3, 1) .22s both;
+}
+
+.boot-splash__eyebrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 11px;
+    color: var(--muted, #989aad);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .3em;
+}
+
+.boot-splash__eyebrow i {
+    width: 20px;
+    height: 1px;
+    background: var(--boot-accent);
+    opacity: .65;
+}
+
+.boot-splash__wordmark h1 {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: .2em;
+    margin: 13px 0 0;
+    color: var(--text, #f5f4fb);
+    font-family: Chiffon, Georgia, serif;
+    font-size: clamp(25px, 7vw, 38px);
+    font-weight: 600;
+    letter-spacing: .16em;
+    line-height: 1.2;
+    text-indent: .16em;
+}
+
+.boot-splash__wordmark h1 i {
+    color: var(--boot-accent);
+    font-size: .54em;
+    font-style: normal;
+    letter-spacing: .28em;
+}
+
+.boot-splash__wordmark p {
+    margin: 9px 0 0;
+    color: var(--muted, #989aad);
+    font-size: 12px;
+    letter-spacing: .08em;
+}
+
+.boot-splash__loading {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 35px;
+    color: var(--muted, #989aad);
+    font-size: 11px;
+    letter-spacing: .08em;
+    animation: boot-type-in .7s ease-out .48s both;
+}
+
+.boot-splash__loading-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--cyan, #67d8e6);
+    animation: boot-star-pulse 1.6s ease-in-out infinite;
+}
+
+.boot-splash__track {
+    position: relative;
+    width: 154px;
+    height: 2px;
+    margin-top: 14px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, .09);
+    animation: boot-type-in .7s ease-out .55s both;
+}
+
+.boot-splash__track span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 38%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, var(--boot-accent), var(--cyan, #67d8e6), transparent);
+    animation: boot-scan 1.8s cubic-bezier(.65, 0, .35, 1) infinite;
+}
+
+.boot-splash__footnote {
+    position: absolute;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--dim, #6d7085);
+    font-size: 8px;
+    letter-spacing: .25em;
+    animation: boot-type-in .7s ease-out .6s both;
+}
+
+.boot-splash__footnote i {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--boot-accent);
+}
+
+.boot-splash--exiting {
+    pointer-events: none;
+    animation: boot-splash-out .48s cubic-bezier(.4, 0, .2, 1) forwards;
+}
+
+.boot-splash--exiting .boot-splash__emblem,
+.boot-splash--exiting .boot-splash__logo-frame img,
+.boot-splash--exiting .boot-splash__wordmark,
+.boot-splash--exiting .boot-splash__loading,
+.boot-splash--exiting .boot-splash__track,
+.boot-splash--exiting .boot-splash__footnote {
+    animation: none;
+    opacity: 1;
+    transform: none;
+}
+
+.boot-splash--exiting .boot-splash__orbit-rotator,
+.boot-splash--exiting .boot-splash__star,
+.boot-splash--exiting .boot-splash__loading-dot,
+.boot-splash--exiting .boot-splash__track span {
+    animation-play-state: paused;
+}
+
+@keyframes boot-splash-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes boot-splash-out { to { opacity: 0; transform: scale(1.015) } }
+@keyframes boot-emblem-in { from { opacity: 0; transform: translateY(12px) scale(.86) } to { opacity: 1; transform: translateY(0) scale(1) } }
+@keyframes boot-logo-in { from { opacity: 0; transform: scale(.72) rotate(-9deg) } to { opacity: 1; transform: scale(1) rotate(0) } }
+@keyframes boot-type-in { from { opacity: 0; transform: translateY(9px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes boot-orbit { to { transform: rotate(360deg) } }
+@keyframes boot-star-pulse { 0%, 100% { opacity: .45; transform: scale(.8) } 50% { opacity: 1; transform: scale(1.25) } }
+@keyframes boot-scan { from { transform: translateX(-120%) } to { transform: translateX(390%) } }
+
+@media (max-width: 480px) {
+    .boot-splash__logo-frame { width: 124px; height: 124px }
+    .boot-splash__logo-frame img { width: 102px; height: 102px }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .boot-splash,
+    .boot-splash *,
+    .boot-splash::before {
+        animation: none !important;
+    }
+    .boot-splash--exiting { opacity: 0; }
 }
 
 @media(max-width:1000px) {
@@ -3261,6 +3524,29 @@ nav {
     border: 1px solid var(--line-soft);
     background: rgba(255, 255, 255, .03);
     font-size: 12px
+}
+
+.tree-game-loading {
+    border-style: dashed;
+    color: var(--muted);
+    opacity: .72
+}
+
+.tree-game-loading i {
+    background: linear-gradient(105deg, rgba(164, 149, 255, .12) 30%, rgba(164, 149, 255, .32) 50%, rgba(164, 149, 255, .12) 70%) center / 200% 100%;
+    animation: series-loading 1.4s ease-in-out infinite
+}
+
+.tree-game-loading span {
+    font-weight: 500
+}
+
+@keyframes series-loading {
+    to { background-position-x: -200% }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tree-game-loading i { animation: none }
 }
 
 .tree-game i {

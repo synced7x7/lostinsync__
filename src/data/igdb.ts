@@ -107,14 +107,76 @@ export type SeriesData = {
   relations: [number, number][]; // [parent, child]
   games: { id: number; name: string; releaseTs?: number; cover?: string; gameType?: number }[];
 };
-export async function igdbSeries(id: number, c: IgdbCreds, types?: number[]) {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<SeriesData>("igdb_series", { id, clientId: c.clientId, clientSecret: c.clientSecret, types });
+export type SeriesProgress = SeriesData & { complete: boolean };
+type SeriesCacheEntry = {
+  v: Promise<SeriesData>;
+  t: number;
+  progress?: SeriesProgress;
+  listeners: Set<(progress: SeriesProgress) => void>;
+};
+const seriesCache = new Map<string, SeriesCacheEntry>();
+
+function getSeriesEntry(id: number, c: IgdbCreds, types?: number[]) {
+  const key = `${c.clientId}:${id}:${types?.join(",") ?? ""}`;
+  const hit = seriesCache.get(key);
+  if (hit && Date.now() - hit.t < TTL) {
+    seriesCache.delete(key);
+    seriesCache.set(key, hit);
+    return hit;
+  }
+
+  const entry: SeriesCacheEntry = {
+    v: Promise.resolve({ collections: [], relations: [], games: [] }),
+    t: Date.now(),
+    listeners: new Set(),
+  };
+  seriesCache.set(key, entry);
+  entry.v = (async () => {
+    const [{ invoke }, { listen }] = await Promise.all([
+      import("@tauri-apps/api/core"),
+      import("@tauri-apps/api/event"),
+    ]);
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let unlisten = () => {};
+    try {
+      unlisten = await listen<SeriesProgress>(`igdb-series-progress:${requestId}`, ({ payload }) => {
+        entry.progress = payload;
+        entry.listeners.forEach((listener) => listener(payload));
+      });
+      const result = await invoke<SeriesData>("igdb_series", {
+        id,
+        clientId: c.clientId,
+        clientSecret: c.clientSecret,
+        types,
+        requestId,
+      });
+      const progress = { ...result, complete: true };
+      entry.progress = progress;
+      entry.listeners.forEach((listener) => listener(progress));
+      return result;
+    } finally {
+      unlisten();
+    }
+  })().catch((error) => {
+    if (seriesCache.get(key) === entry) seriesCache.delete(key);
+    throw error;
+  });
+  if (seriesCache.size > 40) seriesCache.delete(seriesCache.keys().next().value as string);
+  return entry;
 }
 
-const seriesCache = new Map<string, Entry<SeriesData>>();
 export const igdbSeriesCached = (id: number, c: IgdbCreds, types?: number[]) =>
-  memo(seriesCache, `${c.clientId}:${id}:${types?.join(",") ?? ""}`, () => igdbSeries(id, c, types), 40);
+  getSeriesEntry(id, c, types).v;
+
+export function watchIgdbSeries(id: number, c: IgdbCreds, onProgress: (progress: SeriesProgress) => void, types?: number[]) {
+  const entry = getSeriesEntry(id, c, types);
+  entry.listeners.add(onProgress);
+  if (entry.progress) onProgress(entry.progress);
+  return {
+    promise: entry.v,
+    unsubscribe: () => entry.listeners.delete(onProgress),
+  };
+}
 
 export type FranchiseGame = { id: number; name: string; releaseTs?: number; cover?: string; gameType?: number };
 
