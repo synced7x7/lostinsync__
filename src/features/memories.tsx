@@ -28,6 +28,13 @@ const EVENT_COPY: Record<MemoryKind, { label: string; icon: typeof Play; classNa
   "last-played": { label: "You last played", icon: Clock3, className: "last-played" },
 };
 
+const MEMORY_SECTIONS: { id: string; title: string; icon: typeof Play; kinds: MemoryKind[] }[] = [
+  { id: "started", title: "You started", icon: Play, kinds: ["started"] },
+  { id: "completed", title: "You completed", icon: Check, kinds: ["completed"] },
+  { id: "released", title: "Released", icon: CalendarPlus, kinds: ["released"] },
+  { id: "other", title: "Other moments", icon: Sparkles, kinds: ["added", "last-played"] },
+];
+
 const dateLabel = (date: Date, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(undefined, options).format(date);
 
@@ -91,6 +98,10 @@ function MemoryCard({
 export function MemoriesView({ games, openGame }: { games: Game[]; openGame: (id: string) => void }) {
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const memories = useMemo(() => getMemories(games, selectedDate), [games, selectedDate]);
+  const groups = useMemo(() => MEMORY_SECTIONS.map((section) => ({
+    ...section,
+    memories: memories.filter((memory) => section.kinds.includes(memory.kind)),
+  })).filter((group) => group.memories.length > 0), [memories]);
   const years = useMemo(() => new Set(memories.map((memory) => memory.year)).size, [memories]);
   const today = new Date();
   const isToday = today.getMonth() === selectedDate.getMonth() && today.getDate() === selectedDate.getDate();
@@ -136,8 +147,18 @@ export function MemoriesView({ games, openGame }: { games: Game[]; openGame: (id
       </div>
 
       {memories.length ? (
-        <div className="memories-grid">
-          {memories.map((memory) => <MemoryCard key={memory.id} memory={memory} todayYear={selectedDate.getFullYear()} onOpen={openGame} />)}
+        <div className="memories-groups">
+          {groups.map(({ id, title, icon: Icon, memories: entries }) => (
+            <section className="memories-group" key={id} aria-labelledby={`memory-group-${id}`}>
+              <header className="memories-group__heading">
+                <h3 id={`memory-group-${id}`}><Icon size={17} /> {title}</h3>
+                <span>{entries.length} {entries.length === 1 ? "memory" : "memories"}</span>
+              </header>
+              <div className="memories-grid">
+                {entries.map((memory) => <MemoryCard key={memory.id} memory={memory} todayYear={selectedDate.getFullYear()} onOpen={openGame} />)}
+              </div>
+            </section>
+          ))}
         </div>
       ) : (
         <div className="memories-empty">

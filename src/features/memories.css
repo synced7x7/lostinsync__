@@ -124,6 +124,12 @@
 .memories-section-heading .memories-eyebrow { margin-bottom: 6px }
 .memories-section-heading h2 { margin: 0; color: var(--text); font: 500 24px/1.2 Georgia, "Times New Roman", serif }
 .memories-section-count { padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px }
+.memories-groups { display: grid; gap: 28px }
+.memories-group { display: grid; gap: 13px }
+.memories-group__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 3px 10px; border-bottom: 1px solid var(--line-soft) }
+.memories-group__heading h3 { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--text); font: 500 20px/1.2 Georgia, "Times New Roman", serif }
+.memories-group__heading h3 svg { color: var(--memory-rose) }
+.memories-group__heading > span { color: var(--muted); font-size: 11px }
 .memories-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px }
 
 .memory-card {
