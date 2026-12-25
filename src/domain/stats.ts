@@ -313,16 +313,17 @@ function overview(r: R[]): Section {
   };
 }
 
-function activity(r: R[]): Section {
+function activity(r: R[], _all: Game[], calendarYear?: number): Section {
   const sp = r.filter((x) => x.done && x.days), dv = sp.map((x) => x.days!);
-  const touch = (key: (t: number) => number) => { const m = new Map<number, Set<string>>(); r.forEach((x) => [x.s, x.f].forEach((t) => { if (t !== undefined) { const k = key(t); (m.get(k) ?? m.set(k, new Set()).get(k)!).add(x.id); } })); return new Map([...m].map(([k, v]) => [k, v.size] as [number, number])); };
+  const inCalendarYear = (time: number) => calendarYear === undefined || yr(time) === calendarYear;
+  const touch = (key: (t: number) => number) => { const m = new Map<number, Set<string>>(); r.forEach((x) => [x.s, x.f].forEach((t) => { if (t !== undefined && inCalendarYear(t)) { const k = key(t); (m.get(k) ?? m.set(k, new Set()).get(k)!).add(x.id); } })); return new Map([...m].map(([k, v]) => [k, v.size] as [number, number])); };
   const W = touch(wk), M = touch(mo), Y = touch(yr), per = (m: Map<number, number>) => { const k = [...m.keys()]; return k.length ? sum([...m.values()]) / (Math.max(...k) - Math.min(...k) + 1) : 0; };
   const now = Date.now(), lo = top(sp, (x) => x.days!, -1), hi = top(sp, (x) => x.days!);
   const B: [string, number, number][] = [["< 5 days", 0, 5], ["5–15", 5, 15], ["15–30", 15, 30], ["30–60", 30, 60], ["60–90", 60, 90], ["90-150", 90, 150], ["150–365", 150, 365], ["> 1 year", 365, Infinity]];
-  const sm = count(r, (x) => (x.s === undefined ? undefined : mo(x.s))), fm = count(r, (x) => (x.f === undefined || !x.done ? undefined : mo(x.f)));
+  const sm = count(r, (x) => (x.s === undefined || !inCalendarYear(x.s) ? undefined : mo(x.s))), fm = count(r, (x) => (x.f === undefined || !x.done || !inCalendarYear(x.f) ? undefined : mo(x.f)));
   const all = [...sm.keys(), ...fm.keys()], ks = all.length ? range(Math.min(...all), Math.max(...all)) : [];
-  const cal = new Map<string, number>(); r.forEach((x) => [x.s, x.f].forEach((t) => { if (t !== undefined) cal.set(iso(t), (cal.get(iso(t)) ?? 0) + 1); }));
-  const cy = cal.size ? Math.max(...[...cal.keys()].map((k) => Number(k.slice(0, 4)))) : new Date().getUTCFullYear();
+  const cal = new Map<string, number>(); r.forEach((x) => [x.s, x.f].forEach((t) => { if (t !== undefined && inCalendarYear(t)) cal.set(iso(t), (cal.get(iso(t)) ?? 0) + 1); }));
+  const cy = calendarYear ?? (cal.size ? Math.max(...[...cal.keys()].map((k) => Number(k.slice(0, 4)))) : new Date().getUTCFullYear());
   const cd = [...cal].filter(([k]) => k.startsWith(String(cy)));
   const pk = (m: Map<number, number>, l: (k: number) => string) => { const p = peak(m); return p ? { v: `${p[1]} games`, s: l(p[0]) } : { v: dash, s: "No data yet" }; };
   const pw = pk(W, (k) => `week of ${iso((k * 7 - 3) * DAY)}`), pm = pk(M, moLabel), py = pk(Y, String);
@@ -338,7 +339,7 @@ function activity(r: R[]): Section {
       T("Busiest week", pw.v, pw.s, "cyan"), T("Busiest month", pm.v, pm.s, "cyan"), T("Busiest year", py.v, py.s, "cyan"),
       T("Weekly average", f1(per(W)), "games / week", "blue"), T("Monthly average", f1(per(M)), "games / month", "blue"), T("Yearly average", f1(per(Y)), "games / year", "blue"),
       T("Played this month", String(M.get(mo(now)) ?? 0), "started or finished", "gold"), T("Played this year", String(Y.get(yr(now)) ?? 0), "started or finished", "gold"),
-      T("Finished this week", String(r.filter((x) => x.done && x.f !== undefined && wk(x.f) === wk(now)).length), "completed games", "gold"),
+      T("Finished this week", String(r.filter((x) => x.done && x.f !== undefined && inCalendarYear(x.f) && wk(x.f) === wk(now)).length), "completed games", "gold"),
     ],
     charts: [
       { id: "dist", title: "Completion journey distribution", note: "How long games take you from first start to final finish.", option: cartesian(B.map((b) => b[0]), [{ name: "Games", data: B.map(([, a, b]) => dv.filter((v) => v >= a && v < b).length) }]) },
@@ -634,5 +635,5 @@ function insights(r: R[]): Section {
   };
 }
 
-const BUILD: Record<CategoryId, (r: R[], all: Game[]) => Section> = { overview, activity, playtime, genres, platforms, gametypes, eras, franchises, developers, ratings, length, exploration, milestones, records, insights };
-export function build(id: CategoryId, rows: R[], all: Game[]) { syncChartTheme(); return BUILD[id](rows, all); }
+const BUILD: Record<CategoryId, (r: R[], all: Game[], calendarYear?: number) => Section> = { overview, activity, playtime, genres, platforms, gametypes, eras, franchises, developers, ratings, length, exploration, milestones, records, insights };
+export function build(id: CategoryId, rows: R[], all: Game[], calendarYear?: number) { syncChartTheme(); return BUILD[id](rows, all, calendarYear); }

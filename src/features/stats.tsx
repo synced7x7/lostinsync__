@@ -58,7 +58,7 @@ export function StatsView({ data }: { data: AppData }) {
     const games = useMemo(() => (range === "all" ? data.games : data.games.filter((g) => touchedIn(g, Number(range)))), [data.games, range]);
     const rows = useMemo(() => index(games), [games]);
     const theme = data.settings.theme;
-    const section = useMemo(() => (cat ? build(cat, rows, data.games) : undefined), [cat, rows, data.games, theme]); // only the open category is computed; theme forces chart recolor
+    const section = useMemo(() => (cat ? build(cat, rows, data.games, range === "all" ? undefined : Number(range)) : undefined), [cat, rows, data.games, range, theme]); // only the open category is computed; theme forces chart recolor
     const meta = CATEGORIES.find((c) => c.id === cat);
 
     if (!cat || !meta || !section) {
