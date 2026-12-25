@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight, Dices, Gamepad2, Heart, Plus, Search, Star, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AppData, Game, Status } from "../domain/game";
+import { countGameTypes, type GameTypeCount } from "../domain/gametype";
 import { getBacklogRecommendations, hasTauri as hasTauriDesktop, type BacklogRecommendation } from "../data/recommendations";
 import { CollectionShowcase } from "./overview";
 import { RandomPicker } from "./random-picker";
@@ -372,11 +373,26 @@ function Odometer({ value, on }: { value: number; on: boolean }) {
   );
 }
 
-function BigStat({ value, label, accent, on }: { value: number; label: string; accent?: boolean; on: boolean }) {
+function BigStat({ value, label, accent, on, typeCounts }: { value: number; label: string; accent?: boolean; on: boolean; typeCounts: GameTypeCount[] }) {
+  const breakdownId = useId();
   return (
-    <div className={`big-stat${accent ? " accent" : ""}`}>
+    <div
+      className={`big-stat${accent ? " accent" : ""}`}
+      tabIndex={0}
+      role="group"
+      aria-label={`${label}: ${value}. Focus or hover to view game type counts.`}
+      aria-describedby={breakdownId}
+    >
       <strong aria-label={pad(value)}><Odometer value={value} on={on} /></strong>
       <span>{label}</span>
+      <div id={breakdownId} className="game-type-breakdown" role="tooltip" aria-label="Game counts by type">
+        {typeCounts.map((type) => (
+          <div className="game-type-count" key={type.label}>
+            <span>{type.label}</span>
+            <strong>{type.count}</strong>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -461,13 +477,23 @@ export function Dashboard({
       </div>
     ) : <p className="muted">{empty}</p>;
 
-  const wishlistgames = useMemo(() => data.games.filter((g) => g.status === "Wishlist"), [data.games]);
-
   const year = String(new Date().getFullYear());
-  const playedThisYear = data.games.filter((g) => [g.startedAt, g.finishedAt].some((d) => d?.startsWith(year))).length;
-  const completed = data.games.filter((g) => g.status === "Completed").length;
-  const wishlist = data.games.filter((g) => g.status === "Wishlist").length;
-  const backloggdCount = data.games.filter((g) => Boolean(g.backloggdId)).length;
+  const wishlistgames = useMemo(() => data.games.filter((g) => g.status === "Wishlist"), [data.games]);
+  const playedThisYearGames = useMemo(
+    () => data.games.filter((g) => [g.startedAt, g.finishedAt].some((d) => d?.startsWith(year))),
+    [data.games, year]
+  );
+  const completedTypeGames = useMemo(() => data.games.filter((g) => g.status === "Completed"), [data.games]);
+  const backloggdGames = useMemo(() => data.games.filter((g) => Boolean(g.backloggdId)), [data.games]);
+  const gameTypeCounts = useMemo(() => countGameTypes(data.games), [data.games]);
+  const completedTypeCounts = useMemo(() => countGameTypes(completedTypeGames), [completedTypeGames]);
+  const playedThisYearTypeCounts = useMemo(() => countGameTypes(playedThisYearGames), [playedThisYearGames]);
+  const wishlistTypeCounts = useMemo(() => countGameTypes(wishlistgames), [wishlistgames]);
+  const backloggdTypeCounts = useMemo(() => countGameTypes(backloggdGames), [backloggdGames]);
+  const playedThisYear = playedThisYearGames.length;
+  const completed = completedTypeGames.length;
+  const wishlist = wishlistgames.length;
+  const backloggdCount = backloggdGames.length;
   const backlogCount = data.games.filter((g) => g.status === "Backlog").length;
   const playingCount = data.games.filter((g) => g.status === "Playing").length;
   const [stripRef, stripOn] = useReveal<HTMLElement>();
@@ -568,11 +594,11 @@ export function Dashboard({
       </section>
 
       <section ref={stripRef} className="stats-strip glass">
-        <BigStat on={stripOn} value={data.games.length} label="Games Collected" />
-        <BigStat on={stripOn} value={completed} label="Completed" />
-        <BigStat on={stripOn} value={playedThisYear} label={`Played in ${year}`} accent />
-        <BigStat on={stripOn} value={wishlist} label="Wishlist" />
-        <BigStat on={stripOn} value={backloggdCount} label="Backloggd" />
+        <BigStat on={stripOn} typeCounts={gameTypeCounts} value={data.games.length} label="Games Collected" />
+        <BigStat on={stripOn} typeCounts={completedTypeCounts} value={completed} label="Completed" />
+        <BigStat on={stripOn} typeCounts={playedThisYearTypeCounts} value={playedThisYear} label={`Played in ${year}`} accent />
+        <BigStat on={stripOn} typeCounts={wishlistTypeCounts} value={wishlist} label="Wishlist" />
+        <BigStat on={stripOn} typeCounts={backloggdTypeCounts} value={backloggdCount} label="Backloggd" />
       </section>
 
       

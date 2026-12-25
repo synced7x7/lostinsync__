@@ -1,3 +1,5 @@
+import type { BundleGame, Game } from "./game";
+
 const key = (s?: string) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // value = your enum name, id = IGDB enum value, match = how IGDB's stored gameType text is recognised
@@ -27,7 +29,18 @@ export function matchesGameType(gameType: string | undefined, filter: string) {
   return !!t && !!gameType && t.match.includes(key(gameType));
 }
 
-import type { BundleGame } from "./game";
+export type GameTypeCount = { label: string; count: number };
+
+export function countGameTypes(games: Pick<Game, "gameType">[]): GameTypeCount[] {
+  return [
+    { label: "All types", count: games.length },
+    ...GAME_TYPES.map((type) => ({
+      label: type.label,
+      count: games.filter((game) => matchesGameType(game.gameType, type.value)).length,
+    })),
+    { label: "Type not set", count: games.filter((game) => matchesGameType(game.gameType, UNSET_TYPE)).length },
+  ];
+}
 
 export const isBundle = (gameType?: string) => /bundle/i.test(gameType ?? "");
 export const slimBundle = (list: { id: number; name: string; cover?: string; releaseTs?: number }[]): BundleGame[] =>
