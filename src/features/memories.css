@@ -10,7 +10,9 @@
 .memories-mode-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 3px 14px }
 .memories-mode-bar > span { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font: 700 10px/1.2 "DM Mono", monospace; letter-spacing: .14em }
 .memories-mode-bar > span svg { color: var(--memory-rose) }
-.memories-mode-bar button { display: inline-flex; align-items: center; gap: 9px; padding: 11px 15px; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line)); border-radius: 999px; color: var(--text); background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 17%, var(--panel)), color-mix(in srgb, var(--cyan) 9%, var(--panel))); box-shadow: 0 8px 25px rgba(0, 0, 0, .18); font: 700 10px/1 "DM Mono", monospace; letter-spacing: .08em; transition: transform .2s, border-color .2s, box-shadow .2s }
+.memories-mode-bar button { position: relative; display: inline-flex; align-items: center; gap: 9px; padding: 11px 15px; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line)); border-radius: 999px; color: var(--text); background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 17%, var(--panel)), color-mix(in srgb, var(--cyan) 9%, var(--panel))); box-shadow: 0 8px 25px rgba(0, 0, 0, .18); font: 700 10px/1 "DM Mono", monospace; letter-spacing: .08em; animation: memories-launch-pulse 3s ease-in-out infinite; transition: transform .2s, border-color .2s, box-shadow .2s }
+.memories-mode-bar button:before { position: absolute; content: ""; inset: -5px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: inherit; opacity: 0; pointer-events: none; animation: memories-launch-ring 3s ease-out infinite }
+.memories-mode-bar button > svg:last-child { animation: memories-launch-arrow 1.5s ease-in-out infinite }
 .memories-mode-bar button:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 12px 30px color-mix(in srgb, var(--accent) 15%, transparent) }
 
 .memories-hero {
@@ -189,6 +191,9 @@
 .memories-footnote span:last-child { transform: rotate(180deg) }
 
 @keyframes memories-arrive { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes memories-launch-pulse { 0%, 100% { box-shadow: 0 8px 25px rgba(0, 0, 0, .18) } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 9%, transparent), 0 12px 32px color-mix(in srgb, var(--accent) 24%, transparent) } }
+@keyframes memories-launch-ring { 0% { opacity: .6; transform: scale(.97) } 75%, 100% { opacity: 0; transform: scale(1.12) } }
+@keyframes memories-launch-arrow { 0%, 100% { transform: translateX(0) } 55% { transform: translateX(3px) } }
 
 @media (max-width: 1100px) {
     .memories-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
@@ -220,6 +225,9 @@
 
 @media (prefers-reduced-motion: reduce) {
     .memories-page { animation: none }
+    .memories-mode-bar button,
+    .memories-mode-bar button:before,
+    .memories-mode-bar button > svg:last-child { animation: none }
     .memory-card,
     .memory-card__art > img { transition: none }
     .memory-card:hover { transform: none }

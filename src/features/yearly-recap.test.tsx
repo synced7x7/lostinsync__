@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 describe("yearly recap experience", () => {
-  it("opens without optional yearbook note data", () => {
+  it("shows the seven-chapter count on the opening screen", () => {
     vi.stubGlobal("matchMedia", vi.fn(() => ({
       matches: false,
       addListener: vi.fn(),
@@ -25,7 +25,6 @@ describe("yearly recap experience", () => {
       <YearlyRecapExperience
         games={[]}
         onClose={() => {}}
-        onOpenGame={() => {}}
       />,
     ));
 

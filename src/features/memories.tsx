@@ -127,7 +127,6 @@ export function MemoriesView({ games, openGame }: {
         <YearlyRecapExperience
           games={games}
           onClose={() => setShowYearlyRecap(false)}
-          onOpenGame={openGame}
         />
       )}
       <section className="memories-page">

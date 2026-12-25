@@ -64,6 +64,23 @@
 .yr-opening__art-scan { position: absolute; z-index: 2; inset: -40% 0 auto; height: 34%; background: linear-gradient(transparent, rgba(178, 245, 255, .16), transparent); animation: yr-scan 5s ease-in-out infinite }
 .yr-opening__bottom { position: absolute; inset: auto clamp(30px, 4vw, 72px) 30px; display: flex; justify-content: space-between; color: rgba(190, 216, 235, .4); font: 600 9px "DM Mono", monospace; letter-spacing: .13em }
 
+.yr-launch { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; overflow: hidden; padding: 50px 24px; text-align: center }
+.yr-launch__flare { position: absolute; z-index: -1; width: min(75vw, 820px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--yr-accent) 18%, transparent), transparent 68%); animation: yr-launch-flare 2.8s ease-in-out infinite alternate }
+.yr-launch__sigil { position: relative; width: 76px; height: 76px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--yr-accent) 58%, transparent); border-radius: 22px; color: var(--yr-accent); background: color-mix(in srgb, var(--yr-accent) 9%, rgba(8, 16, 29, .8)); box-shadow: 0 0 45px color-mix(in srgb, var(--yr-accent) 25%, transparent) }
+.yr-launch__sigil > span { position: absolute; inset: -11px; border: 1px solid color-mix(in srgb, var(--yr-accent) 28%, transparent); border-radius: 29px; animation: yr-ring 1.7s ease-in-out infinite }
+.yr-launch > .yr-kicker { justify-content: center }
+.yr-launch h1 { margin: 0; color: var(--yr-ink); font-size: clamp(38px, 7vw, 78px); font-weight: 800; line-height: 1; letter-spacing: -.06em; text-shadow: 0 0 45px color-mix(in srgb, var(--yr-accent) 20%, transparent) }
+.yr-launch h1 span { color: var(--yr-accent) }
+.yr-launch__subtitle { margin: 0; color: rgba(224, 238, 250, .68); font: italic 17px Georgia, serif }
+.yr-launch__covers { width: min(100%, 850px); min-height: 190px; display: flex; align-items: center; justify-content: center; gap: 13px; perspective: 1000px }
+.yr-launch__cover { width: clamp(75px, 14vw, 156px); aspect-ratio: 2 / 3; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(226, 249, 255, .37); border-radius: 12px; background: linear-gradient(145deg, #183748, #121a2f 50%, #0a2025); box-shadow: 0 20px 55px rgba(0, 0, 0, .48), 0 0 28px color-mix(in srgb, var(--yr-accent) 12%, transparent) }
+.yr-launch__cover img { width: 100%; height: 100%; object-fit: cover }
+.yr-launch__cover > span { display: grid; justify-items: center; gap: 7px; padding: 8px; color: var(--yr-accent); font: 700 9px "DM Mono", monospace; letter-spacing: .08em; text-align: center }
+.yr-launch__empty { min-width: 250px; min-height: 122px; display: grid; place-content: center; justify-items: center; gap: 13px; border: 1px solid var(--yr-line); border-radius: 15px; color: var(--yr-accent); background: linear-gradient(145deg, rgba(230, 245, 255, .08), rgba(230, 245, 255, .025)); font: 700 9px "DM Mono", monospace; letter-spacing: .16em }
+.yr-launch__progress { width: min(420px, 76vw); height: 3px; overflow: hidden; border-radius: 4px; background: rgba(218, 237, 255, .14); box-shadow: 0 0 22px color-mix(in srgb, var(--yr-accent) 10%, transparent) }
+.yr-launch__progress span { display: block; width: 100%; height: 100%; transform-origin: left; background: linear-gradient(90deg, var(--yr-accent), #d1fff3); box-shadow: 0 0 14px var(--yr-accent) }
+.yr-launch__status { margin: 0; color: rgba(190, 216, 235, .48); font: 700 8px "DM Mono", monospace; letter-spacing: .22em }
+
 .yr-experience { position: absolute; inset: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: 27px clamp(28px, 4.2vw, 76px) 23px; min-height: 0 }
 .yr-topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 20px; min-height: 46px }
 .yr-brand { display: flex; align-items: center; gap: 10px; color: var(--yr-ink); font: 800 10px/1.2 "DM Mono", monospace; letter-spacing: .13em }
@@ -118,8 +135,7 @@
 .yr-panel__title h2 { margin: 0; color: var(--yr-ink); font-size: 15px; font-weight: 700 }
 .yr-panel__title p { margin: 4px 0 0; color: var(--yr-muted); font-size: 10px; line-height: 1.45 }
 .yr-game-list { display: grid; gap: 8px; margin-top: 16px }
-.yr-game-tile { position: relative; min-width: 0; display: grid; grid-template-columns: 25px 43px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 8px; border: 1px solid transparent; border-radius: 11px; color: var(--yr-ink); background: rgba(1, 7, 14, .2); text-align: left; transition: border-color .2s, background .2s, transform .2s }
-.yr-game-tile:hover { transform: translateX(3px); border-color: color-mix(in srgb, var(--yr-accent) 26%, transparent); background: rgba(138, 216, 229, .07) }
+.yr-game-tile { position: relative; min-width: 0; display: grid; grid-template-columns: 25px 43px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 8px; border: 1px solid transparent; border-radius: 11px; color: var(--yr-ink); background: rgba(1, 7, 14, .2); font: inherit; text-align: left }
 .yr-game-tile__rank { color: rgba(203, 224, 239, .43); font: 700 10px "DM Mono", monospace }
 .yr-game-tile__art { width: 43px; height: 55px; display: grid; place-items: center; overflow: hidden; border-radius: 6px; color: var(--yr-accent); background: rgba(255, 255, 255, .07) }
 .yr-game-tile__art img { width: 100%; height: 100%; object-fit: cover }
@@ -131,12 +147,11 @@
 .yr-game-tile__favorite { display: grid; place-items: center; grid-column: 4; grid-row: 1; align-self: start; margin: -3px -4px 0 0; color: #ff8caa }
 .yr-game-tile__favorite ~ .yr-game-tile__rating { grid-column: 4; grid-row: 1; align-self: end }
 .yr-favorites { display: grid; gap: 7px; margin-top: 15px }
-.yr-favorites > button { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px; border: 1px solid transparent; border-radius: 10px; color: var(--yr-ink); background: rgba(1, 7, 14, .2); text-align: left }
-.yr-favorites > button:hover { border-color: var(--yr-line); background: rgba(255, 255, 255, .05) }
-.yr-favorites > button img { width: 35px; height: 43px; object-fit: cover; border-radius: 5px }
-.yr-favorites > button > span { min-width: 0; flex: 1; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap }
-.yr-favorites > button small { display: block; margin-top: 3px; color: var(--yr-muted); font-size: 8px }
-.yr-favorites > button > svg:last-child { color: #ff8caa }
+.yr-favorites > div { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px; border: 1px solid transparent; border-radius: 10px; color: var(--yr-ink); background: rgba(1, 7, 14, .2); text-align: left }
+.yr-favorites > div img { width: 35px; height: 43px; object-fit: cover; border-radius: 5px }
+.yr-favorites > div > span { min-width: 0; flex: 1; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap }
+.yr-favorites > div small { display: block; margin-top: 3px; color: var(--yr-muted); font-size: 8px }
+.yr-favorites > div > svg:last-child { color: #ff8caa }
 .yr-lifetime-callout { display: flex; gap: 9px; margin-top: 14px; padding: 11px; border: 1px solid rgba(160, 205, 232, .14); border-radius: 10px; color: var(--yr-accent); background: rgba(0, 0, 0, .15) }
 .yr-lifetime-callout span { display: grid; gap: 5px }
 .yr-lifetime-callout small { color: var(--yr-muted); font-size: 8px }
@@ -262,6 +277,7 @@
 @keyframes yr-drift { to { transform: translate(8vw, 5vh) scale(1.16) } }
 @keyframes yr-ring { 0%, 100% { opacity: .35; transform: scale(.96) } 50% { opacity: .8; transform: scale(1.04) } }
 @keyframes yr-scan { 0%, 25% { transform: translateY(0); opacity: 0 } 45% { opacity: 1 } 75%, 100% { transform: translateY(430%); opacity: 0 } }
+@keyframes yr-launch-flare { to { transform: scale(1.18); opacity: .58 } }
 @keyframes yr-bar-in { from { transform: scaleX(.1); opacity: .3 } to { transform: scaleX(1); opacity: 1 } }
 
 @media (max-width: 980px) {
@@ -288,6 +304,15 @@
     .yr-opening__art-label { inset: auto 14px 14px }
     .yr-opening__art-label strong { font-size: 39px }
     .yr-opening__bottom { right: 25px; bottom: 20px; left: 25px; font-size: 7px }
+    .yr-launch { gap: 12px; padding: 36px 18px }
+    .yr-launch__sigil { width: 58px; height: 58px; border-radius: 17px }
+    .yr-launch__sigil > svg { width: 32px; height: 32px }
+    .yr-launch h1 { font-size: clamp(34px, 10vw, 52px) }
+    .yr-launch__subtitle { font-size: 13px }
+    .yr-launch__covers { min-height: 145px; gap: 8px }
+    .yr-launch__cover { width: clamp(56px, 18vw, 88px); border-radius: 8px }
+    .yr-launch__cover > span { font-size: 7px }
+    .yr-launch__empty { min-width: 220px; min-height: 100px }
     .yr-experience { padding: 13px 16px 10px }
     .yr-topbar { grid-template-columns: 1fr auto; gap: 8px }
     .yr-brand { font-size: 8px }
@@ -344,6 +369,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .yr-atmosphere i, .yr-opening__mark-ring, .yr-opening__art-scan { animation: none !important }
+    .yr-atmosphere i, .yr-opening__mark-ring, .yr-opening__art-scan, .yr-launch__flare, .yr-launch__sigil > span { animation: none !important }
     .yr-screen *, .yr-screen *:before, .yr-screen *:after { scroll-behavior: auto !important; transition-duration: .01ms !important }
 }

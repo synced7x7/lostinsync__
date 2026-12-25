@@ -35,7 +35,6 @@ const EVENT_ICON: Record<YearlyEventKind, typeof Gamepad2> = {
 type Props = {
   games: Game[];
   onClose: () => void;
-  onOpenGame: (id: string) => void;
 };
 
 const formatNumber = (value: number) => new Intl.NumberFormat().format(value);
@@ -60,6 +59,118 @@ function latestYearlyGames(recap: YearlyRecapData) {
   });
 }
 
+function recapCoverGames(recap: YearlyRecapData) {
+  return [...new Map(
+    [...recap.topRatedGames, ...latestYearlyGames(recap), ...recap.addedGames]
+      .map((game) => [game.id, game]),
+  ).values()].slice(0, 4);
+}
+
+function loadShareCover(cover?: string): Promise<HTMLImageElement | undefined> {
+  if (!cover) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const image = new Image();
+    const timeout = window.setTimeout(() => resolve(undefined), 5000);
+    image.crossOrigin = "anonymous";
+    image.onload = () => { window.clearTimeout(timeout); resolve(image); };
+    image.onerror = () => { window.clearTimeout(timeout); resolve(undefined); };
+    image.src = cover;
+  });
+}
+
+function roundedRectPath(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
+  const r = Math.min(radius, width / 2, height / 2);
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.lineTo(x + width - r, y);
+  context.quadraticCurveTo(x + width, y, x + width, y + r);
+  context.lineTo(x + width, y + height - r);
+  context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  context.lineTo(x + r, y + height);
+  context.quadraticCurveTo(x, y + height, x, y + height - r);
+  context.lineTo(x, y + r);
+  context.quadraticCurveTo(x, y, x + r, y);
+  context.closePath();
+}
+
+function drawShareCover(
+  context: CanvasRenderingContext2D,
+  game: Game,
+  image: HTMLImageElement | undefined,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  paletteIndex: number,
+) {
+  context.save();
+  context.shadowColor = "rgba(0, 0, 0, .48)";
+  context.shadowBlur = 26;
+  context.shadowOffsetY = 16;
+  roundedRectPath(context, x, y, width, height, 18);
+  context.fillStyle = "rgba(4, 10, 19, .8)";
+  context.fill();
+  context.restore();
+
+  context.save();
+  roundedRectPath(context, x, y, width, height, 18);
+  context.clip();
+
+  if (image) {
+    const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+    const imageWidth = image.naturalWidth * scale;
+    const imageHeight = image.naturalHeight * scale;
+    context.drawImage(image, x + (width - imageWidth) / 2, y + (height - imageHeight) / 2, imageWidth, imageHeight);
+  } else {
+    const palettes = [
+      ["#473769", "#182b4b"],
+      ["#18525a", "#13243c"],
+      ["#773b52", "#2d2348"],
+      ["#67522d", "#242942"],
+    ];
+    const [start, end] = palettes[paletteIndex % palettes.length];
+    const fallback = context.createLinearGradient(x, y, x + width, y + height);
+    fallback.addColorStop(0, start);
+    fallback.addColorStop(1, end);
+    context.fillStyle = fallback;
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = "rgba(223, 242, 255, .2)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(x + width * .76, y + height * .3, width * .28, 0, Math.PI * 2);
+    context.stroke();
+    context.textAlign = "center";
+    context.fillStyle = "rgba(236, 247, 255, .8)";
+    context.font = "800 72px system-ui, sans-serif";
+    context.fillText(game.title.slice(0, 1).toLocaleUpperCase(), x + width / 2, y + height * .42);
+    context.textAlign = "left";
+  }
+
+  const shade = context.createLinearGradient(0, y + height * .48, 0, y + height);
+  shade.addColorStop(0, "rgba(3, 8, 18, 0)");
+  shade.addColorStop(1, "rgba(3, 8, 18, .94)");
+  context.fillStyle = shade;
+  context.fillRect(x, y + height * .42, width, height * .58);
+  context.fillStyle = "#f5fbff";
+  context.font = "700 17px system-ui, sans-serif";
+  let title = game.title;
+  while (title.length > 1 && context.measureText(title).width > width - 28) {
+    title = `${title.slice(0, -2).trimEnd()}…`;
+  }
+  context.fillText(title, x + 14, y + height - 54);
+  context.fillStyle = "rgba(227, 239, 255, .7)";
+  context.font = "700 10px system-ui, sans-serif";
+  context.fillText(image ? "IN YOUR YEAR" : "COVER ART UNAVAILABLE", x + 14, y + height - 30);
+  context.restore();
+
+  context.save();
+  roundedRectPath(context, x, y, width, height, 18);
+  context.strokeStyle = "rgba(224, 243, 255, .32)";
+  context.lineWidth = 2;
+  context.stroke();
+  context.restore();
+}
+
 function activityCalendar(year: number, days: Record<string, number>) {
   const firstDay = new Date(Date.UTC(year, 0, 1));
   const length = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86_400_000;
@@ -76,17 +187,20 @@ function activityCalendar(year: number, days: Record<string, number>) {
   });
 }
 
-export function YearlyRecapExperience({ games, onClose, onOpenGame }: Props) {
+export function YearlyRecapExperience({ games, onClose }: Props) {
   const prefersReducedMotion = useReducedMotion();
   const years = useMemo(() => yearlyRecapYears(games), [games]);
   const [year, setYear] = useState(years[0] ?? new Date().getFullYear());
   const recap = useMemo(() => buildYearlyRecap(games, year), [games, year]);
   const previous = useMemo(() => buildYearlyRecap(games, year - 1), [games, year]);
   const [begun, setBegun] = useState(false);
+  const [launching, setLaunching] = useState(false);
   const [chapter, setChapter] = useState(0);
   const [direction, setDirection] = useState(1);
+  const [isExporting, setIsExporting] = useState(false);
   const [shareError, setShareError] = useState("");
-  const featured = recap.topRatedGames[0] ?? latestYearlyGames(recap)[0];
+  const coverGames = useMemo(() => recapCoverGames(recap), [recap]);
+  const featured = coverGames[0];
   const transition = prefersReducedMotion ? { duration: 0 } : { duration: 0.48, ease: [0.22, 1, 0.36, 1] as const };
 
   useEffect(() => {
@@ -94,6 +208,15 @@ export function YearlyRecapExperience({ games, onClose, onOpenGame }: Props) {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prior; };
   }, []);
+
+  useEffect(() => {
+    if (!launching) return;
+    const timeout = window.setTimeout(() => {
+      setLaunching(false);
+      setBegun(true);
+    }, prefersReducedMotion ? 500 : 2500);
+    return () => window.clearTimeout(timeout);
+  }, [launching, prefersReducedMotion]);
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -116,69 +239,158 @@ export function YearlyRecapExperience({ games, onClose, onOpenGame }: Props) {
   };
 
   const exportShareCard = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
     setShareError("");
     try {
+      const artwork = await Promise.all(coverGames.map(async (game) => ({
+        game,
+        image: await loadShareCover(game.cover),
+      })));
       const canvas = document.createElement("canvas");
       canvas.width = 1200;
-      canvas.height = 1500;
+      canvas.height = 1600;
       const context = canvas.getContext("2d");
       if (!context) throw new Error("This browser could not create the share card.");
 
-      const background = context.createLinearGradient(0, 0, 1200, 1500);
-      background.addColorStop(0, "#08121c");
-      background.addColorStop(0.55, "#10152d");
-      background.addColorStop(1, "#061b1b");
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#90e9e4";
+      const background = context.createLinearGradient(0, 0, 1200, 1600);
+      background.addColorStop(0, "#09111f");
+      background.addColorStop(0.48, "#10152d");
+      background.addColorStop(1, "#081a20");
       context.fillStyle = background;
       context.fillRect(0, 0, canvas.width, canvas.height);
-      const glow = context.createRadialGradient(970, 140, 10, 970, 140, 600);
-      glow.addColorStop(0, "rgba(92, 221, 219, .24)");
+      const glow = context.createRadialGradient(980, 160, 10, 980, 160, 720);
+      glow.addColorStop(0, accent);
       glow.addColorStop(1, "rgba(92, 221, 219, 0)");
       context.fillStyle = glow;
       context.fillRect(0, 0, canvas.width, canvas.height);
+      context.globalAlpha = .13;
+      context.strokeStyle = "rgba(193, 223, 255, .2)";
+      context.lineWidth = 1;
+      for (let x = 70; x < 1200; x += 48) {
+        context.beginPath();
+        context.moveTo(x, 40);
+        context.lineTo(x, 1560);
+        context.stroke();
+      }
+      for (let y = 40; y < 1600; y += 48) {
+        context.beginPath();
+        context.moveTo(40, y);
+        context.lineTo(1160, y);
+        context.stroke();
+      }
+      context.globalAlpha = 1;
       context.strokeStyle = "rgba(190, 240, 255, .2)";
       context.lineWidth = 2;
-      context.strokeRect(36, 36, 1128, 1428);
+      context.strokeRect(36, 36, 1128, 1528);
       context.textBaseline = "top";
-      context.fillStyle = "#90e9e4";
-      context.font = "700 22px system-ui, sans-serif";
-      context.fillText("LOST IN SYNC  /  YEARLY RECAP", 80, 86);
+      context.fillStyle = accent;
+      context.font = "700 20px system-ui, sans-serif";
+      context.fillText("LOST IN SYNC  /  MEMORY ARCHIVE", 80, 76);
+      context.fillStyle = "rgba(233, 244, 255, .65)";
+      context.font = "700 18px system-ui, sans-serif";
+      context.fillText("YOUR GAMING YEAR", 82, 143);
       context.fillStyle = "#f4fbff";
-      context.font = "800 108px system-ui, sans-serif";
-      context.fillText(String(year), 76, 142);
+      context.font = "800 120px system-ui, sans-serif";
+      context.fillText(String(year), 76, 169);
       context.fillStyle = "rgba(233, 244, 255, .72)";
-      context.font = "400 28px system-ui, sans-serif";
-      context.fillText("A year worth remembering.", 82, 270);
+      context.font = "400 26px system-ui, sans-serif";
+      context.fillText("A year worth remembering.", 82, 300);
+
+      context.fillStyle = accent;
+      context.font = "700 16px system-ui, sans-serif";
+      context.fillText("GAMES IN THIS YEAR'S STORY", 82, 357);
+      if (artwork.length) {
+        const gap = 18;
+        const coverWidth = Math.min(230, (1040 - gap * (artwork.length - 1)) / artwork.length);
+        const coverHeight = 330;
+        const left = (canvas.width - (coverWidth * artwork.length + gap * (artwork.length - 1))) / 2;
+        artwork.forEach(({ game, image }, index) => {
+          const x = left + index * (coverWidth + gap);
+          const angle = (index - (artwork.length - 1) / 2) * .025;
+          context.save();
+          context.translate(x + coverWidth / 2, 565);
+          context.rotate(angle);
+          drawShareCover(context, game, image, -coverWidth / 2, -coverHeight / 2, coverWidth, coverHeight, index);
+          context.restore();
+        });
+      } else {
+        roundedRectPath(context, 250, 400, 700, 330, 22);
+        const emptyArt = context.createLinearGradient(250, 400, 950, 730);
+        emptyArt.addColorStop(0, "rgba(143, 123, 255, .17)");
+        emptyArt.addColorStop(1, "rgba(83, 218, 214, .08)");
+        context.fillStyle = emptyArt;
+        context.fill();
+        context.strokeStyle = "rgba(223, 242, 255, .24)";
+        context.stroke();
+        context.fillStyle = accent;
+        context.font = "700 20px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText("NO COVER ART RECORDED FOR THIS YEAR", 600, 545);
+        context.fillStyle = "#f4fbff";
+        context.font = "800 46px system-ui, sans-serif";
+        context.fillText("YOUR STORY STARTS HERE", 600, 590);
+        context.textAlign = "left";
+      }
 
       const cards = [
-        ["GAMES PLAYED", formatNumber(recap.playedGames.length)],
+        ["GAMES PLAYED*", formatNumber(recap.playedGames.length)],
         ["STARTED", formatNumber(recap.startedGames.length)],
         ["COMPLETED", formatNumber(recap.completedGames.length)],
-        ["ADDED", formatNumber(recap.addedGames.length)],
+        ["ADDED TO LIBRARY", formatNumber(recap.addedGames.length)],
       ];
       cards.forEach(([label, value], index) => {
-        const x = 80 + (index % 2) * 520;
-        const y = 390 + Math.floor(index / 2) * 180;
-        context.fillStyle = "rgba(255, 255, 255, .055)";
-        context.fillRect(x, y, 470, 142);
-        context.fillStyle = "#91e9e2";
-        context.font = "700 19px system-ui, sans-serif";
-        context.fillText(label, x + 24, y + 22);
+        const x = 80 + (index % 2) * 540;
+        const y = 770 + Math.floor(index / 2) * 148;
+        roundedRectPath(context, x, y, 500, 128, 18);
+        const panel = context.createLinearGradient(x, y, x + 500, y + 128);
+        panel.addColorStop(0, "rgba(235, 247, 255, .1)");
+        panel.addColorStop(1, "rgba(235, 247, 255, .035)");
+        context.fillStyle = panel;
+        context.fill();
+        context.strokeStyle = "rgba(220, 242, 255, .16)";
+        context.stroke();
+        context.fillStyle = accent;
+        context.font = "700 17px system-ui, sans-serif";
+        context.fillText(label, x + 22, y + 20);
         context.fillStyle = "#ffffff";
         context.font = "800 54px system-ui, sans-serif";
-        context.fillText(value, x + 24, y + 59);
+        context.fillText(value, x + 22, y + 55);
       });
-      context.fillStyle = "#f4fbff";
-      context.font = "700 27px system-ui, sans-serif";
-      context.fillText("YOUR YEARLY IDENTITY", 82, 805);
-      context.fillStyle = "#8ce5dd";
+
+      context.fillStyle = "rgba(233, 244, 255, .62)";
+      context.font = "700 17px system-ui, sans-serif";
+      context.fillText("YOUR YEARLY IDENTITY", 82, 1090);
+      context.fillStyle = accent;
       context.font = "800 55px system-ui, sans-serif";
-      context.fillText(recap.identity.title, 82, 850);
+      context.fillText(recap.identity.title, 82, 1127);
       context.fillStyle = "rgba(233, 244, 255, .76)";
-      context.font = "400 23px system-ui, sans-serif";
-      context.fillText(recap.identity.reason.slice(0, 72), 82, 928);
+      context.font = "400 22px system-ui, sans-serif";
+      context.fillText(recap.identity.reason.slice(0, 92), 82, 1203);
+
+      const highlights = [
+        ["RECORDED ACTIVITY DAYS", formatNumber(recap.activeDays)],
+        ["TOP RECORDED GENRE", recap.genres[0]?.name ?? "Not recorded"],
+      ];
+      highlights.forEach(([label, value], index) => {
+        const x = 80 + index * 540;
+        roundedRectPath(context, x, 1290, 500, 100, 15);
+        context.fillStyle = "rgba(4, 10, 19, .32)";
+        context.fill();
+        context.strokeStyle = "rgba(220, 242, 255, .12)";
+        context.stroke();
+        context.fillStyle = "rgba(233, 244, 255, .56)";
+        context.font = "700 13px system-ui, sans-serif";
+        context.fillText(label, x + 20, 1308);
+        context.fillStyle = "#f4fbff";
+        context.font = "700 27px system-ui, sans-serif";
+        context.fillText(value, x + 20, 1340);
+      });
+
       context.fillStyle = "rgba(233, 244, 255, .52)";
-      context.font = "400 18px system-ui, sans-serif";
-      context.fillText("Based on recorded game dates. Annual playtime is not tracked.", 82, 1378);
+      context.font = "400 17px system-ui, sans-serif";
+      context.fillText("*Games played means games with a recorded start or finish. Annual playtime is not tracked.", 82, 1480);
 
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Could not encode the share card.")), "image/png");
@@ -187,17 +399,21 @@ export function YearlyRecapExperience({ games, onClose, onOpenGame }: Props) {
       const link = document.createElement("a");
       link.href = url;
       link.download = `lost-in-sync-${year}-recap.png`;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       setShareError(error instanceof Error ? error.message : "Could not export the share card.");
+    } finally {
+      setIsExporting(false);
     }
   };
 
   const renderChapter = () => {
     switch (CHAPTERS[chapter].id) {
       case "overview": return <OverviewChapter recap={recap} />;
-      case "games": return <TopGamesChapter recap={recap} onOpenGame={onOpenGame} />;
+      case "games": return <TopGamesChapter recap={recap} />;
       case "habits": return <HabitsChapter recap={recap} />;
       case "taste": return <TasteChapter recap={recap} previous={previous} />;
       case "milestones": return <MilestonesChapter recap={recap} />;
@@ -229,7 +445,7 @@ export function YearlyRecapExperience({ games, onClose, onOpenGame }: Props) {
             </select>
             <ChevronDown size={16} />
           </label>
-          <motion.button className="yr-start-button" type="button" onClick={() => setBegun(true)} whileHover={prefersReducedMotion ? undefined : { scale: 1.035 }} whileTap={{ scale: 0.97 }}>
+          <motion.button className="yr-start-button" type="button" onClick={() => setLaunching(true)} whileHover={prefersReducedMotion ? undefined : { scale: 1.035 }} whileTap={{ scale: 0.97 }}>
             <span>BEGIN YOUR RECAP</span><ArrowRight size={18} />
           </motion.button>
         </div>
@@ -246,13 +462,46 @@ export function YearlyRecapExperience({ games, onClose, onOpenGame }: Props) {
     </motion.div>
   );
 
+  const launch = (
+    <motion.div className="yr-launch" key="launch" role="status" aria-label={`Preparing your ${year} gaming recap`} initial={{ opacity: 0, scale: .96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.04 }} transition={transition}>
+      <div className="yr-launch__flare" aria-hidden="true" />
+      <div className="yr-launch__sigil" aria-hidden="true"><span /><Gamepad2 size={42} /></div>
+      <p className="yr-kicker">LOST IN SYNC // MEMORY SEQUENCE</p>
+      <motion.h1 initial={{ opacity: 0, y: 18, filter: "blur(12px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ ...transition, delay: prefersReducedMotion ? 0 : .18 }}>
+        ENTERING <span>{year}</span>
+      </motion.h1>
+      <p className="yr-launch__subtitle">Reassembling the worlds you explored.</p>
+      <div className="yr-launch__covers" aria-hidden="true">
+        {coverGames.length
+          ? coverGames.map((game, index) => (
+            <motion.div
+              className="yr-launch__cover"
+              key={game.id}
+              initial={{ opacity: 0, y: 38, rotate: (index - (coverGames.length - 1) / 2) * 8, scale: .92 }}
+              animate={{ opacity: 1, y: 0, rotate: (index - (coverGames.length - 1) / 2) * 4, scale: 1 }}
+              transition={{ ...transition, delay: prefersReducedMotion ? 0 : .2 + index * .12 }}
+            >
+              {game.cover
+                ? <img src={game.cover} alt="" />
+                : <span><Gamepad2 size={25} />{game.title}</span>}
+            </motion.div>
+          ))
+          : <div className="yr-launch__empty"><Sparkles size={28} /><span>YOUR ARCHIVE AWAITS</span></div>}
+      </div>
+      <div className="yr-launch__progress" aria-hidden="true">
+        <motion.span initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: prefersReducedMotion ? 0 : 2.15, ease: "easeInOut" }} />
+      </div>
+      <p className="yr-launch__status">REVEALING YOUR YEAR</p>
+    </motion.div>
+  );
+
   return createPortal(
     <motion.div className="yr-screen" role="dialog" aria-modal="true" aria-label="Gaming year retrospective" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>
       <div className="yr-atmosphere" aria-hidden="true"><i /><i /><i /><span /></div>
       <div className="yr-screen__grain" aria-hidden="true" />
       <div className="yr-screen__frame" aria-hidden="true" />
       <AnimatePresence mode="wait" initial={false}>
-        {!begun ? intro : (
+        {!begun ? (launching ? launch : intro) : (
           <motion.div className="yr-experience" key="experience" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>
             <header className="yr-topbar">
               <div className="yr-brand"><span className="yr-brand__sigil"><Gamepad2 size={17} /></span><span>GAMING YEARS<small>PERSONAL ARCHIVE</small></span></div>
@@ -260,7 +509,7 @@ export function YearlyRecapExperience({ games, onClose, onOpenGame }: Props) {
                 {years.map((availableYear) => <option key={availableYear} value={availableYear}>{availableYear}</option>)}
               </select><ChevronDown size={14} /></label>
               <div className="yr-top-actions">
-                <button type="button" className="yr-icon-button yr-share-button" onClick={() => void exportShareCard()} aria-label="Export yearly recap card" title="Download share card"><Download size={17} /><span>SHARE CARD</span></button>
+                <button type="button" className="yr-icon-button yr-share-button" onClick={() => void exportShareCard()} aria-label={isExporting ? "Preparing yearly recap card" : "Export yearly recap card"} title="Download share card" disabled={isExporting}>{isExporting ? <Sparkles size={17} /> : <Download size={17} />}<span>{isExporting ? "BUILDING…" : "SHARE CARD"}</span></button>
                 <button type="button" className="yr-icon-button" onClick={onClose} aria-label="Exit yearly recap" title="Exit recap (Esc)"><X size={19} /></button>
               </div>
             </header>
@@ -344,37 +593,37 @@ function OverviewChapter({ recap }: { recap: YearlyRecapData }) {
   );
 }
 
-function GameTile({ game, rank, onOpenGame }: { game: Game; rank: number; onOpenGame: (id: string) => void }) {
+function GameTile({ game, rank }: { game: Game; rank: number }) {
   return (
-    <button className="yr-game-tile" type="button" onClick={() => onOpenGame(game.id)}>
+    <article className="yr-game-tile">
       <span className="yr-game-tile__rank">{String(rank).padStart(2, "0")}</span>
       <span className="yr-game-tile__art">{game.cover ? <img src={game.cover} alt="" loading="lazy" /> : <Gamepad2 size={26} />}</span>
       <span className="yr-game-tile__copy"><strong>{game.title}</strong><small>{game.platform || "Platform not recorded"}</small></span>
       {game.rating ? <span className="yr-game-tile__rating"><Star size={13} fill="currentColor" /> {game.rating}/10</span> : <span className="yr-game-tile__rating yr-game-tile__rating--empty">UNRATED</span>}
       {game.favorite && <span className="yr-game-tile__favorite" title="Favorite now"><Heart size={13} fill="currentColor" /></span>}
-    </button>
+    </article>
   );
 }
 
-function TopGamesChapter({ recap, onOpenGame }: { recap: YearlyRecapData; onOpenGame: (id: string) => void }) {
+function TopGamesChapter({ recap }: { recap: YearlyRecapData }) {
   const mostLifetime = [...recap.playedGames].sort((a, b) => b.totalSeconds - a.totalSeconds)[0];
   return (
     <div className="yr-two-column yr-games-chapter">
       <div className="yr-panel">
         <div className="yr-panel__title"><Star size={16} /><div><h2>Highest rated</h2><p>Your current ratings for games with a recorded event this year</p></div></div>
         {recap.topRatedGames.length
-          ? <div className="yr-game-list">{recap.topRatedGames.map((game, index) => <GameTile key={game.id} game={game} rank={index + 1} onOpenGame={onOpenGame} />)}</div>
+          ? <div className="yr-game-list">{recap.topRatedGames.map((game, index) => <GameTile key={game.id} game={game} rank={index + 1} />)}</div>
           : <EmptyState icon={Star} title="No ratings yet" copy="Rate a game in your library to see it highlighted here." />}
       </div>
       <div className="yr-panel yr-games-side">
         <div className="yr-panel__title"><Crown size={17} /><div><h2>Still on your mind</h2><p>Games you currently mark as favorites</p></div></div>
         <div className="yr-favorites">
           {recap.playedGames.filter((game) => game.favorite).slice(0, 4).map((game) => (
-            <button type="button" key={game.id} onClick={() => onOpenGame(game.id)}>
+            <div key={game.id}>
               {game.cover ? <img src={game.cover} alt="" loading="lazy" /> : <Gamepad2 size={22} />}
               <span>{game.title}<small>Favorite now</small></span>
               <Heart size={14} fill="currentColor" />
-            </button>
+            </div>
           ))}
           {!recap.playedGames.some((game) => game.favorite) && <EmptyState icon={Heart} title="No current favorites in this year" copy="Favorite a game to keep it close." />}
         </div>
