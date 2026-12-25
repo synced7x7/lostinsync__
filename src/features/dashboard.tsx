@@ -467,6 +467,7 @@ export function Dashboard({
   const playedThisYear = data.games.filter((g) => [g.startedAt, g.finishedAt].some((d) => d?.startsWith(year))).length;
   const completed = data.games.filter((g) => g.status === "Completed").length;
   const wishlist = data.games.filter((g) => g.status === "Wishlist").length;
+  const backloggdCount = data.games.filter((g) => Boolean(g.backloggdId)).length;
   const backlogCount = data.games.filter((g) => g.status === "Backlog").length;
   const playingCount = data.games.filter((g) => g.status === "Playing").length;
   const [stripRef, stripOn] = useReveal<HTMLElement>();
@@ -571,89 +572,12 @@ export function Dashboard({
         <BigStat on={stripOn} value={completed} label="Completed" />
         <BigStat on={stripOn} value={playedThisYear} label={`Played in ${year}`} accent />
         <BigStat on={stripOn} value={wishlist} label="Wishlist" />
+        <BigStat on={stripOn} value={backloggdCount} label="Backloggd" />
       </section>
 
-      {hasTauriDesktop && (
-        <section className="section next-game-section">
-          <div className="section-title overview-section-heading">
-            <div className="taste-heading-label"><p className="eyebrow">FIND MY NEXT GAME</p></div>
-          </div>
-          {recsLoading && !recs.length ? (
-            <p className="muted">Analyzing your play history…</p>
-          ) : recs.length ? (() => {
-            const [best, ...alts] = recs;
-            const bestGame = byId.get(best.gameId);
-            if (!bestGame) return <p className="muted">No backlog recommendation right now.</p>;
-            const becauseGames = best.similarPlayedGames.map((id) => byId.get(id)).filter((game): game is Game => Boolean(game));
-            return (
-              <div className="next-game">
-                <button className="next-game-hero next-game-hero--featured glass" onClick={() => openGame(bestGame.id)}>
-                  <div className="next-game-cover" style={bestGame.cover ? { backgroundImage: `url(${bestGame.cover})` } : undefined}>
-                    {!bestGame.cover && <Gamepad2 size={34} />}
-                  </div>
-                  <div className="next-game-body">
-                    <span className="next-game-kicker">Best match</span>
-                    <h3>{bestGame.title}</h3>
-                    <div className="next-game-score"><strong>{Math.round(best.score * 100)}%</strong><span>Taste match</span></div>
-                    <RecommendationReasons reasons={best.reasons} />
-                    <div className="next-game-meta">
-                      {(bestGame.genres?.length ? bestGame.genres : bestGame.genre ? [bestGame.genre] : []).slice(0, 3).map((g) => <span key={g} className="pill">{g}</span>)}
-                    </div>
-                  </div>
-                  <RecommendationInsight recommendation={best} similarGames={becauseGames} />
-                </button>
-                {alts.length > 0 && (
-                  <div className="next-game-alts">
-                    {alts.map((r) => {
-                      const g = byId.get(r.gameId);
-                      if (!g) return null;
-                      const because = r.similarPlayedGames.map((id) => byId.get(id)?.title).filter(Boolean) as string[];
-                      return (
-                        <button key={r.gameId} className="next-game-alt glass" onClick={() => openGame(g.id)}>
-                          <div className="next-game-alt-art" style={g.cover ? { backgroundImage: `url(${g.cover})` } : undefined}>{!g.cover && <Gamepad2 size={18} />}</div>
-                          <div className="next-game-alt-copy">
-                            <strong>{g.title}</strong>
-                            <small>{Math.round(r.score * 100)}% taste match</small>
-                          </div>
-                          {because.length > 0 && (
-                            <div className="next-game-alt-because" role="tooltip">
-                              <span>Because you enjoyed</span>
-                              <strong>{because.join(", ")}</strong>
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })() : (
-            <p className="muted">Add some backlog games and play history to get personalized picks.</p>
-          )}
-        </section>
-      )}
+      
 
-      <section className="section taste-section">
-        <div className="section-title overview-section-heading">
-          <div className="taste-heading-label"><p className="eyebrow">GAMES THAT CHANGED YOUR TASTE</p></div>
-          {shiftTotal > 0 && (
-            <span className="taste-count"><strong>{String(shiftTotal).padStart(2, "0")}</strong> shifts</span>
-          )}
-        </div>
-        {shiftTotal > 0 ? (
-          <>
-            <TasteShowcase shifts={allTimeShifts} label="All time" openGame={openGame} />
-            <TasteShowcase shifts={recentShifts} label="Recent · last 2 years" openGame={openGame} />
-          </>
-        ) : (
-          <p className="muted">
-            Not enough history yet. Complete or play at least 7 games with dates and IGDB genres, and a game that opened up a new
-            taste for you will show up here.
-          </p>
-        )}
-        
-      </section>
+      {/* Wishlist Section */}
 
       <section className="section">
         <div className="section-title overview-section-heading">
@@ -739,6 +663,90 @@ export function Dashboard({
       )}
 
       <CollectionShowcase data={data} update={update} openGame={openGame} openDiscover={openDiscoverGame} />
+
+      {hasTauriDesktop && (
+        <section className="section next-game-section">
+          <div className="section-title overview-section-heading">
+            <div className="taste-heading-label"><p className="eyebrow">FIND MY NEXT GAME</p></div>
+          </div>
+          {recsLoading && !recs.length ? (
+            <p className="muted">Analyzing your play history…</p>
+          ) : recs.length ? (() => {
+            const [best, ...alts] = recs;
+            const bestGame = byId.get(best.gameId);
+            if (!bestGame) return <p className="muted">No backlog recommendation right now.</p>;
+            const becauseGames = best.similarPlayedGames.map((id) => byId.get(id)).filter((game): game is Game => Boolean(game));
+            return (
+              <div className="next-game">
+                <button className="next-game-hero next-game-hero--featured glass" onClick={() => openGame(bestGame.id)}>
+                  <div className="next-game-cover" style={bestGame.cover ? { backgroundImage: `url(${bestGame.cover})` } : undefined}>
+                    {!bestGame.cover && <Gamepad2 size={34} />}
+                  </div>
+                  <div className="next-game-body">
+                    <span className="next-game-kicker">Best match</span>
+                    <h3>{bestGame.title}</h3>
+                    <div className="next-game-score"><strong>{Math.round(best.score * 100)}%</strong><span>Taste match</span></div>
+                    <RecommendationReasons reasons={best.reasons} />
+                    <div className="next-game-meta">
+                      {(bestGame.genres?.length ? bestGame.genres : bestGame.genre ? [bestGame.genre] : []).slice(0, 3).map((g) => <span key={g} className="pill">{g}</span>)}
+                    </div>
+                  </div>
+                  <RecommendationInsight recommendation={best} similarGames={becauseGames} />
+                </button>
+                {alts.length > 0 && (
+                  <div className="next-game-alts">
+                    {alts.map((r) => {
+                      const g = byId.get(r.gameId);
+                      if (!g) return null;
+                      const because = r.similarPlayedGames.map((id) => byId.get(id)?.title).filter(Boolean) as string[];
+                      return (
+                        <button key={r.gameId} className="next-game-alt glass" onClick={() => openGame(g.id)}>
+                          <div className="next-game-alt-art" style={g.cover ? { backgroundImage: `url(${g.cover})` } : undefined}>{!g.cover && <Gamepad2 size={18} />}</div>
+                          <div className="next-game-alt-copy">
+                            <strong>{g.title}</strong>
+                            <small>{Math.round(r.score * 100)}% taste match</small>
+                          </div>
+                          {because.length > 0 && (
+                            <div className="next-game-alt-because" role="tooltip">
+                              <span>Because you enjoyed</span>
+                              <strong>{because.join(", ")}</strong>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })() : (
+            <p className="muted">Add some backlog games and play history to get personalized picks.</p>
+          )}
+        </section>
+      )}
+
+      <section className="section taste-section">
+        <div className="section-title overview-section-heading">
+          <div className="taste-heading-label"><p className="eyebrow">GAMES THAT CHANGED YOUR TASTE</p></div>
+          {shiftTotal > 0 && (
+            <span className="taste-count"><strong>{String(shiftTotal).padStart(2, "0")}</strong> shifts</span>
+          )}
+        </div>
+        {shiftTotal > 0 ? (
+          <>
+            <TasteShowcase shifts={allTimeShifts} label="All time" openGame={openGame} />
+            <TasteShowcase shifts={recentShifts} label="Recent · last 2 years" openGame={openGame} />
+          </>
+        ) : (
+          <p className="muted">
+            Not enough history yet. Complete or play at least 7 games with dates and IGDB genres, and a game that opened up a new
+            taste for you will show up here.
+          </p>
+        )}
+        
+      </section>
+
+
       {picker && (
         <RandomPicker
           pool={picker}
@@ -747,6 +755,9 @@ export function Dashboard({
           onStart={(g) => update({ ...data, games: data.games.map((x) => (x.id === g.id ? { ...x, status: "Playing", startedAt: x.startedAt ?? new Date().toISOString().slice(0, 10) } : x)) })}
         />
       )}
+
+
+
     </div>
   );
 }

@@ -2,13 +2,14 @@ import { STATUSES, type Game } from "./game";
 import { playtimeBuckets, playtimeHours, summarizePlaytime } from "./playtime";
 import { evaluate, RARITY_LABEL, type Rarity } from "./trophies";
 import { emulatedOn, PC } from "../data/platform";
+import { GAME_TYPES } from "./gametype";
 
 export type Opt = Record<string, any>;
 type Tone = "violet" | "cyan" | "rose" | "gold" | "green" | "blue";
 export type Tile = { label: string; value: string; sub?: string; tone?: Tone };
 export type ChartSpec = { id: string; title: string; note?: string; option?: Opt; tabs?: { label: string; option: Opt }[]; height?: number; wide?: boolean };
 export type Section = { tiles: Tile[]; charts: ChartSpec[]; story?: { title: string; text: string }[] };
-export type CategoryId = "overview" | "activity" | "playtime" | "genres" | "platforms" | "eras" | "franchises" | "developers" | "ratings" | "length" | "exploration" | "milestones" | "records" | "insights";
+export type CategoryId = "overview" | "activity" | "playtime" | "genres" | "platforms" | "gametypes" | "eras" | "franchises" | "developers" | "ratings" | "length" | "exploration" | "milestones" | "records" | "insights";
 
 export const CATEGORIES: { id: CategoryId; title: string; blurb: string; tone: Tone }[] = [
   { id: "overview", title: "Overview", blurb: "Library size, completion rate and total time played", tone: "violet" },
@@ -16,6 +17,7 @@ export const CATEGORIES: { id: CategoryId; title: string; blurb: string; tone: T
   { id: "playtime", title: "Playtime", blurb: "The hours you've actually logged across your library", tone: "gold" },
   { id: "genres", title: "Genres", blurb: "What you collect, finish and love most", tone: "rose" },
   { id: "platforms", title: "Platforms", blurb: "Where you play, emulation included", tone: "blue" },
+  { id: "gametypes", title: "Game Types", blurb: "Every kind of release across your collection", tone: "cyan" },
   { id: "eras", title: "Release Eras", blurb: "Which generations of gaming history you've explored", tone: "gold" },
   { id: "franchises", title: "Franchises", blurb: "The series you keep coming back to", tone: "green" },
   { id: "developers", title: "Developers", blurb: "The studios behind your library", tone: "violet" },
@@ -30,17 +32,20 @@ export const CATEGORIES: { id: CategoryId; title: string; blurb: string; tone: T
 const DAY = 86_400_000;
 const ALL_GENRES = 23; // genres IGDB offers
 const OFF = ["Backlog", "Wishlist"];
-type R = { g: Game; id: string; s?: number; f?: number; days?: number; rel?: number; genres: string[]; platform: string; fr: string[]; dev?: string; rating?: number; len?: number; play?: number; done: boolean; played: boolean; at: number };
+type R = { g: Game; id: string; s?: number; f?: number; days?: number; rel?: number; genres: string[]; platform: string; gameType: string; fr: string[]; dev?: string; rating?: number; len?: number; play?: number; done: boolean; played: boolean; at: number };
 const ts = (d?: string) => { const n = Date.parse(d ?? ""); return Number.isNaN(n) ? undefined : n; };
 
 export const index = (games: Game[]): R[] => games.map((g) => {
   const s = ts(g.startedAt), f = ts(g.finishedAt), p = g.playedPlatforms?.[0] ?? g.platform;
+  const normalizedType = (g.gameType ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const matchedType = GAME_TYPES.find((t) => t.match.includes(normalizedType));
   return {
     g, id: g.id, s, f,
     days: s !== undefined && f !== undefined && f >= s ? Math.round((f - s) / DAY) + 1 : undefined, // inclusive start→finish days
     rel: Number((g.releaseDate ?? "").slice(0, 4)) || undefined,
     genres: (g.genres?.length ? g.genres : (g.genre ?? "").split(",")).map((x) => x.trim()).filter(Boolean),
     platform: p ? (p === "PC" ? PC : p) : "Unknown", // platform = where it was played (emulated or not)
+    gameType: matchedType?.label ?? (g.gameType?.trim() || "Type not set"),
     fr: g.franchises ?? [], dev: g.developer?.trim() || undefined, rating: g.rating || undefined,
     len: g.timeAvgSeconds ? g.timeAvgSeconds / 3600 : undefined, // IGDB average time to complete, in hours
     play: playtimeHours(g.totalSeconds) || undefined, // user-recorded playtime, in hours
@@ -181,8 +186,8 @@ function donut(data: { name: string; value: number }[], o: { rose?: boolean; uni
       radius: ["46%", "72%"],
       center: ["50%", "46%"],
       roseType: o.rose ? "radius" : undefined,
-      avoidLabelOverlap: false,
-      minShowLabelAngle: 0,
+      avoidLabelOverlap: true,
+      minShowLabelAngle: 5,
 
       itemStyle: {
         borderRadius: 8,
@@ -195,17 +200,19 @@ function donut(data: { name: string; value: number }[], o: { rose?: boolean; uni
         position: "outside",
         color: "#fff",
         fontSize: 11,
-        formatter: "{d}%"
+        formatter: (p: any) => Number(p.percent) >= 5 ? `${p.percent}%` : ""
       },
 
       labelLine: {
         show: true,
-        length: 12,
-        length2: 8
+        smooth: true,
+        length: 10,
+        length2: 6
       },
 
       labelLayout: {
-        hideOverlap: false
+        hideOverlap: true,
+        moveOverlap: true
       },
 
       emphasis: {
@@ -419,6 +426,38 @@ function platforms(r: R[]): Section {
   };
 }
 
+function gametypes(r: R[]): Section {
+  const a = agg(r, (x) => [x.gameType]);
+  const unset = r.filter((x) => x.gameType === "Type not set").length;
+  const classifiedTypes = a.filter((x) => x.name !== "Type not set");
+  const rp = ratedPool(classifiedTypes);
+  const spn = classifiedTypes.filter((x) => x.days > 0);
+  const classified = r.length - unset;
+  const coverage = r.length ? (classified / r.length) * 100 : 0;
+  const topTypes = [...a].filter((x) => x.name !== "Type not set").sort((x, y) => y.n - x.n).slice(0, 6);
+  const ratedTypes = ratedPool(a).filter((x) => x.name !== "Type not set").sort((x, y) => y.rating - x.rating).slice(0, 10);
+  const ordered = [...a].sort((x, y) => y.n - x.n);
+  return {
+    tiles: [
+      tl("Largest type", top(classifiedTypes, (x) => x.n), (x) => `${x.n} games`, "violet"),
+      tl("Most completed", top(classifiedTypes, (x) => x.done), (x) => `${x.done} completed`, "green"),
+      tl("Highest rated gametype", top(rp, (x) => x.rating), (x) => `${f1(x.rating)}/10 average`, "gold"),
+      tl("Most time invested", top(spn, (x) => x.days), (x) => `${x.days} days start → finish`, "cyan"),
+      T("Type coverage", r.length ? `${f1(coverage)}%` : dash, `${classified} of ${r.length} games classified`, "blue"),
+    ],
+    charts: [
+      { id: "size", title: "Collection size by game type", note: "Completed and not-completed titles for every IGDB game type.", wide: true, option: stackedCollection(a, 16), height: 380 },
+      { id: "share", title: "Share of your library", note: "All classified releases, including bundles and add-ons.", option: donut(slice(a, (x) => x.n, 12), { unit: "games" }), height: 380 },
+      { id: "rating", title: "Average rating by game type", note: "Types with at least 2 rated games are preferred.", option: cartesian(ratedTypes.map((x) => cut(x.name, 16)), [{ name: "Average rating", data: ratedTypes.map((x) => Math.round(x.rating * 10) / 10), color: "#e7c56c" }], { horizontal: true, max: 10 }), height: 380 },
+      { id: "completion", title: "Completion by game type", note: "Grouped by your current library status.", wide: true, option: cartesian(ordered.map((x) => cut(x.name, 18)), [
+        { name: "Completed", data: ordered.map((x) => x.done), color: ACCENT },
+        { name: "Not completed", data: ordered.map((x) => x.n - x.done), color: DIM_BAR },
+      ], { horizontal: true }), height: 380 },
+      { id: "evo", title: "Game-type evolution", note: "Top six types by collection size, grouped by year of activity.", wide: true, option: evolution(r, topTypes.map((x) => x.name), (x) => [x.gameType]) },
+    ],
+  };
+}
+
 function eras(r: R[]): Section {
   const D = r.filter((x) => x.rel), pl = D.filter((x) => x.played), dn = D.filter((x) => x.done);
   const ex = (rows: R[], dir: number, label: string, tone: Tone) => { const x = top(rows, (y) => y.rel!, dir); return T(label, x ? String(x.rel) : dash, x?.g.title ?? "No data yet", tone); };
@@ -595,5 +634,5 @@ function insights(r: R[]): Section {
   };
 }
 
-const BUILD: Record<CategoryId, (r: R[], all: Game[]) => Section> = { overview, activity, playtime, genres, platforms, eras, franchises, developers, ratings, length, exploration, milestones, records, insights };
+const BUILD: Record<CategoryId, (r: R[], all: Game[]) => Section> = { overview, activity, playtime, genres, platforms, gametypes, eras, franchises, developers, ratings, length, exploration, milestones, records, insights };
 export function build(id: CategoryId, rows: R[], all: Game[]) { syncChartTheme(); return BUILD[id](rows, all); }
